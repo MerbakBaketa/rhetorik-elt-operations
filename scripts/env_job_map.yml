@@ -1,0 +1,79 @@
+QA:
+  adapt_age_process:
+    execute_steps:
+      - "dbt build --select int_adapt_profile_age__processed"
+    execution_timeout_seconds: 0
+    settings: 
+      threads: 4
+      target_name: "prod"
+
+  adapt_fill_profiles_pit:
+    execute_steps:
+      - "dbt run-operation start_feed_processing --args '{source_table: RHETORIK_DATALAKE_QA.adapt.contacts, pit_table: adapt.adapt_profile_pit, data_column: data}'"
+      - "dbt build --select stg_adapt_profiles_pit__selected"
+    execution_timeout_seconds: 0
+    settings:
+      threads: 4
+      target_name: "prod"
+
+  adapt_process_profiles:
+    execute_steps:
+      - "dbt build --select adapt_profiles_pit__processed+"
+      - "dbt run-operation complete_feed_processing --args '{source_processed_table: adapt.adapt_profile__processed, pit_processed_table: adapt.adapt_profiles_pit__processed, raw_id_column: raw_id, pit_rejected_view: adapt.stg_adapt_profiles_pit__rejected}'"
+    execution_timeout_seconds: 0
+    settings:
+      threads: 4
+      target_name: "prod"
+
+Yannenv:
+  abin_test_job:
+    execute_steps:
+      - "dbt build test"
+    execution_timeout_seconds: 0
+    settings:
+      threads: 4
+      target_name: "default"
+
+  abin_test_job6:
+    execute_steps:
+      - "dbt build"
+    execution_timeout_seconds: 3600
+    settings:
+      threads: 4
+      target_name: "default"
+
+  abin_test_job7:
+    execute_steps:
+      - "dbt build"
+    execution_timeout_seconds: 3600
+    settings:
+      threads: 4
+      target_name: "default"
+
+Production:
+    adapt_age_process:
+      execute_steps:
+        - "dbt build --select int_adapt_profile_age__processed"
+      execution_timeout_seconds: 0
+      settings:
+        threads: 4
+        target_name: "prod"
+
+    adapt_fill_profiles_pit:
+      execute_steps:
+        - "dbt run-operation start_feed_processing --args '{source_table: RHETORIK_DATALAKE.adapt.contacts, pit_table: adapt.adapt_profile_pit, data_column: data}'"
+        - "dbt build --select stg_adapt_profiles_pit__selected"
+      execution_timeout_seconds: 0
+      settings:
+        threads: 4
+        target_name: "prod"
+
+    adapt_process_profiles:
+      execute_steps:
+        - "dbt build --select adapt_profiles_pit__processed+ "
+        - "dbt run-operation complete_feed_processing --args '{source_processed_table: adapt.adapt_profile__processed, pit_processed_table: adapt.adapt_profiles_pit__processed, raw_id_column: raw_id, pit_rejected_view: adapt.stg_adapt_profiles_pit__rejected}'"
+      execution_timeout_seconds: 0
+      settings:
+        threads: 4
+        target_name: "prod"
+    

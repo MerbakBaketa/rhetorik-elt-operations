@@ -1,0 +1,26 @@
+---
+jobs:
+  - name: insert_contact_domain_company_names_into_ds_blocking_keys
+    description: "Inserts into DataScience blocking keys (company names) and domains to determine whether they're outliers"
+    execution_steps:
+      - command: runop
+        object: int_sources_contacts_all_domain_outliers__selected
+        args:
+          profile_contact_blocking_key: sources.int_sources_contacts_all_domain_outliers__selected
+    timeout: 1 hours
+
+  - name: phone_to_more_than_one_domain_rep_id_unlink
+    execution_steps:
+      - command: runop
+        object: create_phones_to_unlink_table
+      - command: build
+        select:
+          - int_sources_all_without_rtkc_company__processed
+          - int_ln_company_rep_id_key_fields_outliers__selected
+      - command: runop
+        object: create_phone_unlink_raw_ids_to_reprocess_table
+      - command: runop
+        object: merge_to_corpo_phones_allow_list
+      - command: runop
+        object: reset_rep_ids
+    timeout: 5 hours

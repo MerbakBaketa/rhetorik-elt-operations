@@ -1,0 +1,911 @@
+{
+  "ln_profile_processing": {
+    "dc_microservice_config_key": "dc_microservice_config_qa",
+    "ml_microservice_config_key": "ml_microservice_config_qa",
+    "publishers": [
+      {
+        "publisher_name": "profiles",
+        "trigger_dag_id": "publish_profile"
+      },
+      {
+        "publisher_name": "contacts",
+        "trigger_dag_id": "publish_contact"
+      }
+    ],
+    "roc_job_title_day_time_wait_sensor": {
+      "trigger_on_week_day": 6,
+      "trigger_on_hour": 18
+    },
+    "snowflake_conn_id": "snowflake_transformer_qa",
+    "sources": [
+      {
+        "source_name": "signalhire_linkedin_profiles",
+        "pit_table_query": "select * from signalhire.signalhire_linkedin_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "signalhire_cnn",
+            "input_table_query": "select input from signalhire.int_signalhire_dc_microservices_cnn_input",
+            "microservice_id": "CNN"
+          },
+          {
+            "batch_prefix": "signalhire_nn",
+            "input_table_query": "select input from signalhire.int_signalhire_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "signalhire_social_links_unp",
+            "input_table_query": "select input from signalhire.int_signalhire_dc_microservices_social_links_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "signalhire_apar",
+            "input_table_query": "select input from signalhire.int_signalhire_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "signalhire_gd",
+            "input_table_query": "select input from signalhire.int_signalhire_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "signalhire.int_signalhire_ml_microservices_gd_input",
+            "transform_job_prefix": "signalhire-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "signalhire_pei",
+            "input_table_query": "select input from signalhire.int_signalhire_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "signalhire.int_signalhire_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "signalhire-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "brightdata_xing_profiles",
+        "pit_table_query": "select * from brightdata.brightdata_xing_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "xing_cnn",
+            "input_table_query": "select input from brightdata.int_xing_dc_microservices_cnn_input",
+            "microservice_id": "CNN"
+          },
+          {
+            "batch_prefix": "xing_nn",
+            "input_table_query": "select input from brightdata.int_xing_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "xing_profile_url_unp",
+            "input_table_query": "select input from brightdata.int_xing_dc_microservices_profile_url_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "xing_apar",
+            "input_table_query": "select input from brightdata.int_xing_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "xing_gd",
+            "input_table_query": "select input from brightdata.int_xing_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "brightdata.int_xing_ml_microservices_gd_input",
+            "transform_job_prefix": "xing-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "xing_pei",
+            "input_table_query": "select input from brightdata.int_xing_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "brightdata.int_xing_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "xing-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "adapt_profiles",
+        "pit_table_query": "select * from adapt.adapt_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "adapt_pnn",
+            "input_table_query": "select input from adapt.int_adapt_dc_microservices_pnn_input",
+            "microservice_id": "PNN"
+          },
+          {
+            "batch_prefix": "adapt_unp",
+            "input_table_query": "select input from adapt.int_adapt_dc_microservices_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "adapt_nn",
+            "input_table_query": "select input from adapt.int_adapt_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "adapt_apar",
+            "input_table_query": "select input from adapt.int_adapt_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          },
+          {
+            "batch_prefix": "adapt_ev",
+            "input_table_query": "select input from adapt.int_adapt_dc_microservices_ev_input",
+            "microservice_id": "EV"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "adapt_gd",
+            "input_table_query": "select input from adapt.int_adapt_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "adapt.int_adapt_ml_microservices_gd_input",
+            "transform_job_prefix": "adapt-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "adapt_pei",
+            "input_table_query": "select input from adapt.int_adapt_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "adapt.int_adapt_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "adapt-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "netfinder_profiles",
+        "pit_table_query": "select * from netfinder.netfinder_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "netfinder_pnn",
+            "input_table_query": "select input from netfinder.int_netfinder_dc_microservices_pnn_input",
+            "microservice_id": "PNN"
+          },
+          {
+            "batch_prefix": "netfinder_unp",
+            "input_table_query": "select input from netfinder.int_netfinder_dc_microservices_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "netfinder_nn",
+            "input_table_query": "select input from netfinder.int_netfinder_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "netfinder_ev",
+            "input_table_query": "select input from netfinder.int_netfinder_dc_microservices_ev_input",
+            "microservice_id": "EV"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "netfinder_gd",
+            "input_table_query": "select input from netfinder.int_netfinder_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "netfinder.int_netfinder_ml_microservices_gd_input",
+            "transform_job_prefix": "netfinder-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "netfinder_pei",
+            "input_table_query": "select input from netfinder.int_netfinder_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "netfinder.int_netfinder_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "netfinder-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "oscar_profiles",
+        "pit_table_query": "select * from oscar.oscar_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "oscar_cnn",
+            "input_table_query": "select input from oscar.int_oscar_dc_microservices_cnn_input",
+            "microservice_id": "CNN"
+          },
+          {
+            "batch_prefix": "oscar_pnn",
+            "input_table_query": "select input from oscar.int_oscar_dc_microservices_pnn_input",
+            "microservice_id": "PNN"
+          },
+          {
+            "batch_prefix": "oscar_unp",
+            "input_table_query": "select input from oscar.int_oscar_dc_microservices_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "oscar_nn",
+            "input_table_query": "select input from oscar.int_oscar_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "oscar_ev",
+            "input_table_query": "select input from oscar.int_oscar_dc_microservices_ev_input",
+            "microservice_id": "EV"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "oscar_gd",
+            "input_table_query": "select input from oscar.int_oscar_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "oscar.int_oscar_ml_microservices_gd_input",
+            "transform_job_prefix": "oscar-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "oscar_pei",
+            "input_table_query": "select input from oscar.int_oscar_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "oscar.int_oscar_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "oscar-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "rampedup_profiles",
+        "pit_table_query": "select * from rampedup.rampedup_profile_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "rampedup_cnn",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_cnn_input",
+            "microservice_id": "CNN"
+          },
+          {
+            "batch_prefix": "rampedup_nn",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_nn_input",
+            "microservice_id": "NN"
+          },
+          {
+            "batch_prefix": "rampedup_pnn",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_pnn_input",
+            "microservice_id": "PNN"
+          },
+          {
+            "batch_prefix": "rampedup_unp",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_unp_input",
+            "microservice_id": "UNP"
+          },
+          {
+            "batch_prefix": "rampedup_ev",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_ev_input",
+            "microservice_id": "EV"
+          },
+          {
+            "batch_prefix": "rampedup_apar",
+            "input_table_query": "select input from rampedup.int_rampedup_profile_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          }
+        ],
+        "ml_microservices": [
+          {
+            "batch_prefix": "rampedup_gd",
+            "input_table_query": "select input from rampedup.int_rampedup_ml_microservices_gd_input",
+            "microservice_id": "GD",
+            "input_table_name": "rampedup.int_rampedup_ml_microservices_gd_input",
+            "transform_job_prefix": "rampedup-gd",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "30-2023-03-16-19-58-46-334",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          },
+          {
+            "batch_prefix": "rampedup_pei",
+            "input_table_query": "select input from rampedup.int_rampedup_ml_microservices_ethnicity_infer_input",
+            "microservice_id": "PEI",
+            "input_table_name": "rampedup.int_rampedup_ml_microservices_ethnicity_infer_input",
+            "transform_job_prefix": "rampedup-pei",
+            "sagemaker_config": {
+              "sagemaker_ml_model_name": "profile-ethnicity-11",
+              "sagemaker_ml_instance_count": 1,
+              "sagemaker_ml_instance_type": "ml.g4dn.xlarge",
+              "sagemaker_ml_ts_default_response_timeout": "100000",
+              "sagemaker_ml_ts_max_response_size": "10000000"
+            }
+          }
+        ]
+      },
+      {
+        "source_name": "prog_profiles",
+        "pit_dbt_job": {
+          "job_name": "prog_fill_profile_pit",
+          "job_id": 0
+        },
+        "pit_table_query": "select * from prog.prog_profile_pit",
+        "prepare_dc_microservices_input_job": {
+          "job_id": 0,
+          "job_name": "prog_prepare_dc_microservices_input"
+        },
+        "age_dbt_job": {
+          "job_name": "do_nothing",
+          "job_id": 0
+        },
+        "insert_to_ds_schema_job_title_unique_job": {
+          "job_name": "do_nothing",
+          "job_id": 0
+        },
+        "sensor_state_key": "profile_jbt_last_poke",
+        "processing_dbt_job": {
+          "job_name": "process_prog_profiles",
+          "job_id": 0
+        },
+        "insert_rejected_social_links_to_rejected_job": {
+          "job_name": "insert_prog_social_rejected_links_to_reference_table",
+          "job_id": 0
+        },
+        "operate_on_profile_all_time_table_job": {
+          "job_name": "operate_on_prog_profile_all_time_table",
+          "job_id": 0
+        },
+        "dc_microservices": [
+          {
+            "batch_prefix": "prog_pnn",
+            "input_table_query": "select input from prog.int_prog_dc_microservices_pnn_input",
+            "microservice_id": "PNN"
+          },
+          {
+            "batch_prefix": "prog_unp",
+            "input_table_query": "select input from prog.int_prog_dc_microservices_unp_input",
+            "microservice_id": "UNP"
+          }
+        ],
+        "ml_microservices": []
+      }
+    ]
+  },
+  "leadeneuron_corpo_indexer": {
+    "global_config": {
+      "opensearch_conn_id": "snowflake_ln_qa"
+    },
+    "dag_configs": [
+      {
+        "task_group": "neuron360_corpo_company_index",
+        "action": "index",
+        "index_column": "DATA",
+        "opensearch_index": "company-partner-v4",
+        "id_field_name": "company_id",
+        "schema": "LEADNEURON",
+        "failure_table_prefix": "COMPANY_UNPROCESSED",
+        "query": "SELECT OBJECT_INSERT(DATA, 'company_id', DATA:company_data:company_id::varchar) AS DATA from RHETORIKDB.LEADNEURON.LN_COMPANY__PUBLISHED_PARTNER"
+      },
+      {
+        "task_group": "neuron360_corpo_office_index",
+        "action": "index",
+        "index_column": "DATA",
+        "opensearch_index": "office-partner-v4",
+        "id_field_name": "office_id",
+        "schema": "LEADNEURON",
+        "failure_table_prefix": "OFFICE_UNPROCESSED",
+        "query": "SELECT OBJECT_INSERT(DATA, 'office_id', DATA:office_data:office_id::varchar) AS DATA from RHETORIKDB.LEADNEURON.LN_OFFICE__PUBLISHED_PARTNER"
+      }
+    ]
+  },
+  "leadeneuron_contact_indexer": {
+    "global_config": {
+      "opensearch_conn_id": "snowflake_ln_qa"
+    },
+    "dag_configs": [
+      {
+        "task_group": "neuron360_contact_index",
+        "action": "index",
+        "index_column": "DATA",
+        "opensearch_index": "contact-v1",
+        "id_field_name": "contact_id",
+        "schema": "LEADNEURON",
+        "failure_table_prefix": "CONTACT_UNPROCESSED__",
+        "batch_prefix": "CONTACT__",
+        "query": "SELECT OBJECT_INSERT(DATA, 'contact_id', contact_id, true) AS DATA from RHETORIKDB_QA.LEADNEURON.LN_CONTACT__PUBLISHED",
+        "snowflake_ingester_conn_id": "snowflake_default",
+        "snowflake_publisher_conn_id": "snowflake_default",
+        "snowflake_transformer_conn_id": "snowflake_default"
+      },
+      {
+        "task_group": "neuron360_delete_outdated_contact",
+        "action": "delete",
+        "index_column": "DATA",
+        "opensearch_index": "contact-v1",
+        "id_field_name": "contact_id",
+        "schema": "LEADNEURON",
+        "failure_table_prefix": "CONTACT_UNPROCESSED",
+        "batch_prefix": "CONTACT__",
+        "query": "SELECT DATA from RHETORIKDB_QA.LEADNEURON.LN_CONTACT__DELETE_INDEX",
+        "snowflake_ingester_conn_id": "snowflake_default",
+        "snowflake_publisher_conn_id": "snowflake_default",
+        "snowflake_transformer_conn_id": "snowflake_default"
+      }
+    ]
+  },
+  "ln_detected_technologies_processing": {
+    "assemblers": [
+      {
+        "assembler_name": "detected_technologies",
+        "channels": [
+          {
+            "channel_name": "partner"
+          }
+        ]
+      }
+    ],
+    "dbt_cloud_conn_id": "dbt_cloud_dev",
+    "dc_microservice_config_key": "dc_microservice_config_qa",
+    "publishers": [],
+    "snowflake_conn_id": "snowflake_transformer_qa",
+    "sources": [
+      {
+        "source_name": "rampedup",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from rampedup.stg_rampedup_latest_technos",
+        "pit_table_query": "select * from rampedup.rampedup_detected_techno_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "rampedup_run_dc_cnn",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_pnn",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_unp",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_unp_input",
+            "microservice_id": "UNP",
+            "name": "url_normalization_and_parse"
+          }
+        ]
+      },
+      {
+        "source_name": "buyercaddy",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from buyercaddy.stg_buyercaddy_latest_feed",
+        "pit_table_query": "select * from buyercaddy.buyercaddy_detected_techno_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "buyercaddy_run_dc_cnn",
+            "input_table_query": "select input from buyercaddy.int_buyercaddy_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "buyercaddy_run_dc_pnn",
+            "input_table_query": "select input from buyercaddy.int_buyercaddy_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          }
+        ]
+      }
+    ]
+  },
+  "ln_corpo_processing": {
+    "assemblers": [
+      {
+        "assembler_name": "companies",
+        "channels": [
+          {
+            "channel_name": "partner"
+          }
+        ]
+      },
+      {
+        "assembler_name": "offices",
+        "channels": [
+          {
+            "channel_name": "partner"
+          }
+        ]
+      }
+    ],
+    "dbt_cloud_conn_id": "dbt_cloud_dev",
+    "dc_microservice_config_key": "dc_microservice_config_qa",
+    "publishers": [
+      {
+        "publisher_name": "company",
+        "trigger_dag_id": "ln_company_published_partner"
+      },
+      {
+        "publisher_name": "office",
+        "trigger_dag_id": "ln_office_published_partner"
+      }
+    ],
+    "snowflake_conn_id": "snowflake_transformer_qa",
+    "sources": [
+      {
+        "source_name": "g5k",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from g5k.stg_g5k_latest_g5k_companies",
+        "pit_table_query": "select * from g5k.g5k_corpo_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "g5k_run_dc_pnn",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          },
+          {
+            "batch_prefix": "g5k_run_dc_cnn",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "g5k_run_dc_unp",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_unp_input",
+            "microservice_id": "UNP",
+            "name": "url_normalization_and_parse"
+          },
+          {
+            "batch_prefix": "g5k_run_dc_dod",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_dod_input",
+            "microservice_id": "DOD",
+            "name": "domain_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "UNP"
+            ]
+          },
+          {
+            "batch_prefix": "g5k_run_dc_pod",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_pod_input",
+            "microservice_id": "POD",
+            "name": "phone_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "PNN"
+            ]
+          },
+          {
+            "batch_prefix": "g5k_run_dc_apar",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          },
+          {
+            "batch_prefix": "g5k_run_dc_ln",
+            "input_table_query": "select input from g5k.int_g5k_dc_microservices_ln_input",
+            "microservice_id": "LN",
+            "name": "location_normalization",
+            "dependencies": [
+              "APAR"
+            ]
+          }
+        ]
+      },
+      {
+        "source_name": "infobel",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from infobel.stg_infobel_latest_raw_world_extract",
+        "pit_table_query": "select * from infobel.infobel_corpo_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "infobel_run_dc_pnn",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          },
+          {
+            "batch_prefix": "infobel_run_dc_cnn",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "infobel_run_dc_unp",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_unp_input",
+            "microservice_id": "UNP",
+            "name": "url_normalization_and_parse"
+          },
+          {
+            "batch_prefix": "infobel_run_dc_dod",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_dod_input",
+            "microservice_id": "DOD",
+            "name": "domain_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "UNP"
+            ]
+          },
+          {
+            "batch_prefix": "infobel_run_dc_pod",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_pod_input",
+            "microservice_id": "POD",
+            "name": "phone_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "PNN"
+            ]
+          },
+          {
+            "batch_prefix": "infobel_run_dc_apar",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          },
+          {
+            "batch_prefix": "infobel_run_dc_ln",
+            "input_table_query": "select input from infobel.int_infobel_dc_microservices_ln_input",
+            "microservice_id": "LN",
+            "name": "location_normalization",
+            "dependencies": [
+              "APAR"
+            ]
+          }
+        ]
+      },
+      {
+        "source_name": "rampedup",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from rampedup.stg_rampedup_latest_companies",
+        "pit_table_query": "select * from rampedup.rampedup_corpo_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "rampedup_run_dc_pnn",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_cnn",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_unp",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_unp_input",
+            "microservice_id": "UNP",
+            "name": "url_normalization_and_parse"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_dod",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_dod_input",
+            "microservice_id": "DOD",
+            "name": "domain_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "UNP"
+            ]
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_pod",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_pod_input",
+            "microservice_id": "POD",
+            "name": "phone_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "PNN"
+            ]
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_apar",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          },
+          {
+            "batch_prefix": "rampedup_run_dc_ln",
+            "input_table_query": "select input from rampedup.int_rampedup_dc_microservices_ln_input",
+            "microservice_id": "LN",
+            "name": "location_normalization",
+            "dependencies": [
+              "APAR"
+            ]
+          }
+        ]
+      },
+      {
+        "source_name": "rtkc",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from rtkc.stg_rtkc_latest_rtkc_companies",
+        "pit_table_query": "select * from rtkc.rtkc_corpo_pit",
+        "dc_microservices": [
+          {
+            "batch_prefix": "rtkc_run_dc_pnn",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_pnn_input",
+            "microservice_id": "PNN",
+            "name": "phone_number_normalization"
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_cnn",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_cnn_input",
+            "microservice_id": "CNN",
+            "name": "company_name_normalization"
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_unp",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_unp_input",
+            "microservice_id": "UNP",
+            "name": "url_normalization_and_parse"
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_dod",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_dod_input",
+            "microservice_id": "DOD",
+            "name": "domain_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "UNP"
+            ]
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_pod",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_pod_input",
+            "microservice_id": "POD",
+            "name": "phone_outlier_detection",
+            "dependencies": [
+              "CNN",
+              "PNN"
+            ]
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_apar",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_apar_input",
+            "microservice_id": "APAR",
+            "name": "address_parser"
+          },
+          {
+            "batch_prefix": "rtkc_run_dc_ln",
+            "input_table_query": "select input from rtkc.int_rtkc_dc_microservices_ln_input",
+            "microservice_id": "LN",
+            "name": "location_normalization",
+            "dependencies": [
+              "APAR"
+            ]
+          }
+        ]
+      },
+      {
+        "source_name": "rtkc_ai",
+        "check_for_new_records_query": "select max(added_dt) as added_dt from rtkc_ai.stg_rtkc_ai_latest_rtkc_companies",
+        "pit_table_query": "select * from rtkc_ai.rtkc_ai_corpo_pit",
+        "dc_microservices": []
+      }
+    ]
+  },
+  "ml_microservice_config_qa": {
+    "snowflake_publisher_conn_id": "snowflake_data_publisher",
+    "snowflake_ingester_conn_id": "snowflake_data_ingester",
+    "snowflake_transformer_conn_id": "snowflake_transformer_qa",
+    "ml_microservice_schema": "ml_microservices",
+    "aws_sagemaker_conn_id": "aws_sagemaker",
+    "sagemaker_s3_bucket_name": "s3://rhetorik-datalake-sagemaker/qa",
+    "sagemaker_external_stage_name": "RHETORIKDB_QA.WORKSPACE.RHETORIK_DATALAKE_SAGEMAKER_S3"
+  },
+  "dei_ethnicity_state_aggregation": {
+    "input_table": "rhetorikdb_qa.dei.dei_profile_ethnicity_aggregation_input",
+    "mprt_table": "rhetorik_datalake_qa.dei.dei_profile_ethnicity_aggregation_mprt",
+    "input_dbt_job_id": 541621,
+    "results_dbt_job_id": 550120,
+    "dbt_cloud_conn_id": "dbt_cloud_dev",
+    "project": "ethnicity",
+    "location_type": "state",
+    "s3_input_path": "dei/input",
+    "s3_output_path": "dei/output",
+    "s3_reference_path": "dei/references",
+    "dc_microservice_config_key": "dc_microservice_config_qa"
+  },
+  "dei_gender_state_aggregation": {
+    "input_table": "rhetorikdb_qa.dei.dei_profile_gender_aggregation_input",
+    "mprt_table": "rhetorik_datalake_qa.dei.dei_profile_gender_aggregation_mprt",
+    "input_dbt_job_id": 550108,
+    "results_dbt_job_id": 550122,
+    "dbt_cloud_conn_id": "dbt_cloud_dev",
+    "project": "gender",
+    "location_type": "state",
+    "s3_input_path": "dei/input",
+    "s3_output_path": "dei/output",
+    "s3_reference_path": "dei/references",
+    "dc_microservice_config_key": "dc_microservice_config_qa"
+  },
+  "leadeneuron_product_export": {
+    "dynamodb_table": "leadneuron_exports",
+    "export_sqs_url": "https://sqs.us-east-1.amazonaws.com/735487774747/leadneuron-export-dev"
+  },
+  "ln_ingest_buyercaddy_techno": {
+    "zip_password": "",
+    "snowflake_conn_id": "snowflake_data_ingester",
+    "snowflake_publisher_conn_id": "snowflake_data_publisher",
+    "snowflake_transformer_conn_id": "snowflake_data_transformer",
+    "source_name": "buyercaddy",
+    "feed": {
+      "name": "buyer_caddy_feed",
+      "id": "bycd"
+    },
+    "expand_zip": true,
+    "ftp_conn_id": "sftp_rhetorik",
+    "aws_conn_id": "aws_default",
+    "ftp_folder": "csv",
+    "poke_interval_in_seconds": 86400,
+    "timeout_in_seconds": 2592000,
+    "s3_folder": "buyer_caddy",
+    "s3_bucket_name": "rhetorik-datalake-qa",
+    "s3_overwrite_file": false,
+    "s3_add_file_datetime_prefix": true,
+    "snowflake_table_name": "buyer_caddy_temp",
+    "snowflake_schema": "buyercaddy",
+    "lakeneuron_ingestion_config_key": "lakeneuron_ingestion_config_qa"
+  },
+  "datacliniq_container_config": {
+    "subnet_ids": [
+      "subnet-0b02fc8104aca810a",
+      "subnet-0355c690424eb1cf3"
+    ]
+  },
+  "pcl_import_config": {
+    "snowflake_database": "RHETORIKDB_QA",
+    "snowflake_schema": "WH_MICROSERVICES",
+    "table_name": "PCL_MRRT_OVERRIDE",
+    "snowflake_conn_id": "snowflake_data_transformer",
+    "upsert_operation": "upsert",
+    "profile_assembled": "rhetorikdb_qa.leadneuron.ln_profile__assembled_partner"
+  }
+}

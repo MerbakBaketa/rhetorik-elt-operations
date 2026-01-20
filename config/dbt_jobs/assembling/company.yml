@@ -1,0 +1,89 @@
+---
+jobs:
+  - name: ln_company_fill_pit
+    description: 'Fills the Assembly PIT for Company entity with records to be assembled'
+    execution_steps:
+      - command: runop
+        object: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: leadneuron.ln_company_pit
+          processed_sources:
+            - infobel.infobel_company_pit__processed
+            - rampedup.rampedup_company_pit__processed
+            - g5k.g5k_company_pit__processed
+            - dnb.dnb_company_pit__processed
+    timeout: 1 hours
+
+  - name: ln_company_process_rep_ids
+    description: 'Assigns REP IDs to Company records'
+    execution_steps:
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_company__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_company_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_company_rep_id"
+      - command: runop
+        object: process_company_rep_ids
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_company__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_company_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_company_rep_id"
+    timeout: 8 hours
+
+  - name: ln_company_assemble_partner
+    description: 'Assembles the Company records from multiple sources'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_company_pit__selected_partner
+      - command: build
+        select:
+          - int_ln_company__assembled_partner
+      - command: build
+        select:
+          - ln_company_pit__assembled_partner
+      - command: build
+        select:
+          - ln_company_last_seen_date__partner
+    timeout: 21 hours
+
+  - name: ln_company_merge_assembled_partner
+    description: 'Merges the assembled Company records to all-time assembled'
+    execution_steps:
+      - command: runop
+        object: merge_assembled_records
+        args:
+          all_time_assembled_table: "ln_company__assembled_partner"
+          pit_assembled_table: "ln_company_pit__assembled_partner"
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_company__assembled_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_company_rep_id"
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_company__pre_published_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_company_rep_id"
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_company__quarantined_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_company_rep_id"
+      - command: runop
+        object: update_ln_last_seen_date
+        args:
+          ln_assembled_relation: "%database_name%.leadneuron.ln_company__assembled_partner"
+          ln_last_seen_date_relation: "%database_name%.leadneuron.ln_company_last_seen_date__partner"
+          update_path_expression: company_data:company_last_seen_date
+          message_assembled_expression: "Starting update company_last_seen_date in the company assembled"
+      - command: build
+        select:
+          - tag:orchestration-company-pre-published-partner
+    timeout: 7 hours

@@ -1,0 +1,40 @@
+---
+jobs:
+  - name: hg_fill_detected_techno_pit
+    description: 'Fills the PIT table for HG with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: '"*"'
+          pit_table: "%database_name%.hg.hg_detected_techno_pit"
+          source_table: "%datalake_name%.hg.company_feed"
+    timeout: 2 hours
+
+  - name: hg_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:hg_detected_techno_dc_microservices_input
+    timeout: 10 minutes
+
+  - name: hg_process_detected_techno
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - hg_detected_techno_pit__processed
+    timeout: 2 hours
+
+  - name: hg_detected_techno_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.hg.hg_detected_techno_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.hg.hg_detected_techno__processed"
+          pit_rejected_view: "%database_name%.hg.stg_hg_detected_techno_pit__rejected"
+    timeout: 30 minutes

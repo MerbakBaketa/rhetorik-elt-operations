@@ -1,0 +1,31 @@
+sources:
+  profile_finder:
+    macros:
+      fill_pit:
+        name: start_pf_from_ln_processing
+        args:
+          source_table_id_column: id
+          source_table: rhetorikdb.profile_finder.stg_pf_unprocessed_ln_profiles
+      merge_swoop:
+        name: merge_into_swoop_normalization_mrrt_tables
+        args: {}
+      merge_processed_profiles_to_all_time:
+        name: merge_pf_pit_processed_to_all_time
+        args:
+          target_unique_id_column: target_unique_id
+          pit_processed_table: rhetorikdb.profile_finder.pf_ln_profiles_pit__processed
+          processed_table: rhetorikdb.profile_finder.pf_profiles__processed
+    models:
+      swoop_normalizations:
+        select:
+          - int_swoop_legacy_location_normalization_pit__processed
+          - int_swoop_legacy_company_normalization_pit__processed
+          - int_swoop_legacy_campus_normalization_pit__processed
+      process_profiles:
+        select:
+          - tag:pit_selected_step
+          - tag:pf_pit_processed_step
+      pre_published:
+        select:
+          - tag:orchestration-pf-pre-published
+          - pf_ln_profiles_pit__processed+

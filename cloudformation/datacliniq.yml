@@ -1,0 +1,527 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description:
+  this cloudformation sets up a dedicate fargate cluster for the jobs that will be executed.
+  and ElastiCache Replication a particular VPC specifying then a Subnet Group and a Security Group, VpcId is not directly referenced by the Replication Group resource, and is instead inferred by the Security Group and Subnet Group.
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "LakeNeuron Ingestion"
+        Parameters:
+          - DatalakeBuckets
+          - DatalakeBucketObjects
+      - Label:
+          default: Datacliniq ElastiCache
+        Parameters:
+          - CacheNodeType
+          - MultiAZSupport
+          - NumCacheClusters
+          - RedisPort
+          - ReplicationGroupDescription
+          - VpcId
+          - CidrIp
+          - SnapshotRetentionLimit
+          - SnapshotWindow
+          - PreferredMaintenanceWindow
+          - SubnetA
+          - SubnetB
+      - Label:
+          - default: Datacliniq Cluster
+        Parameters:
+          - VPCStackName
+          - FileSystemTagsName
+          - FileSystemTagsValue
+          - ClusterName
+          - DataManagerImageURI
+          - PipelineExecutorImageURI
+          - HealthCheckPath
+Parameters:
+  CacheNodeType:
+    Description: The instance type the nodes will launch under.
+    Type: String
+    Default: cache.t4g.small
+    AllowedValues:
+      - cache.t2.micro
+      - cache.t2.small
+      - cache.t2.medium
+      - cache.t4g.small
+      - cache.m3.medium
+      - cache.m3.large
+      - cache.m3.xlarge
+      - cache.m3.2xlarge
+      - cache.r3.large
+      - cache.r3.xlarge
+      - cache.r3.2xlarge
+      - cache.r3.4xlarge
+      - cache.r3.8xlarge
+  MultiAZSupport:
+    Description: >-
+      Indicates whether Multi-AZ is enabled. When Multi-AZ is enabled, a
+      read-only replica is automatically promoted to a read-write primary
+      cluster if the existing primary cluster fails. If you specify true, you must specify a value greater than 1 for the NumCacheClusters property.
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+  NumCacheClusters:
+    Description: >-
+      The number of cache clusters for this replication group. If MultiAZ
+      support is enabled, you must specify a value greater than 1.
+    Default: "2"
+    Type: Number
+    MinValue: "1"
+    MaxValue: "6"
+  RedisPort:
+    Description: >-
+      The port number on which each member of the replication group accepts
+      connections.
+    Type: Number
+    Default: "6379"
+    MinValue: "1"
+    MaxValue: "65535"
+  ReplicationGroupDescription:
+    Description: The description of the replication group.
+    Type: String
+    Default: Example replication group
+  VpcId:
+    Description: The VPC to create this ReplicationGroup under
+    Type: "AWS::EC2::VPC::Id"
+  CidrIp:
+    Description: The CIDR you want to access to the Replication Group
+    Type: String
+    Default: 0.0.0.0/0
+    AllowedPattern: '(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})/(\d{1,2})'
+    MinLength: "9"
+    MaxLength: "18"
+    ConstraintDescription: must be a valid IP CIDR range of the form x.x.x.x/x
+  SnapshotRetentionLimit:
+    Description: >-
+      The number of days that ElastiCache retains automatic snapshots before
+      deleting them.
+    Type: Number
+    Default: "7"
+  SnapshotWindow:
+    Description: >-
+      The time range (in UTC) when ElastiCache takes a daily snapshot of your node group.
+    Type: String
+    Default: "05:00-09:00"
+    AllowedPattern: '\d{2}:\d{2}-\d{2}:\d{2}'
+    ConstraintDescription: "must be a valid timestamp range, for example 05:00-09:00"
+  PreferredMaintenanceWindow:
+    Description: >-
+      The weekly time range during which system maintenance can occur. Use the following format to specify a time range: ddd:hh24:mi-ddd:hh24:mi (24H Clock UTC).
+    Type: String
+    Default: "sun:22:00-sun:23:30"
+    AllowedPattern: >-
+      (mon|tue|wed|thu|fri|sat|sun):\d{2}:\d{2}-(mon|tue|wed|thu|fri|sat|sun):\d{2}:\d{2}
+    ConstraintDescription: >-
+      must be a valid timestamp range with day of week, for example
+      sun:22:00-sun:23:30
+  SubnetA:
+    Description: >-
+      One of the subnets you would like the ReplicationGroup to be created in. In this example we only accept 2 subnets
+    Type: "AWS::EC2::Subnet::Id"
+  SubnetB:
+    Description: >-
+      One of the subnets you would like the ReplicationGroup to be created in. In this example we only accept 2 subnets
+    Type: "AWS::EC2::Subnet::Id"
+  VPCStackName:
+    Type: String
+    Default: "rhetorik-airflow"
+    Description: The name of the VPC stack from which to read exported Network attributes
+  DatalakeBuckets:
+    Type: String
+    Default: "arn:aws:s3:::rhetorik-datalake,arn:aws:s3:::rhetorik-datalake-dev,arn:aws:s3:::rhetorik-datalake-qa"
+    Description: Comma separated list of datalake bucket arns
+  DatalakeBucketObjects:
+    Type: String
+    Default: "arn:aws:s3:::rhetorik-datalake/*,arn:aws:s3:::rhetorik-datalake-dev/*,arn:aws:s3:::rhetorik-datalake-qa/*"
+    Description: Comma separated list of datalake bucket objects
+  FileSystemTagsName:
+    Type: String
+  FileSystemTagsValue:
+    Type: String
+  ClusterName:
+    Type: String
+    Default: DataCliniqCluster
+  DataManagerImageURI:
+    Type: String
+    Default: 137537892000.dkr.ecr.us-east-1.amazonaws.com/datacliniq-data-manager:latest
+  PipelineExecutorImageURI:
+    Type: String
+    Default: 137537892000.dkr.ecr.us-east-1.amazonaws.com/datacliniq-pipeline-executor:latest
+  DatascienceExecutorImageURI:
+    Type: String
+    Default: 137537892000.dkr.ecr.us-east-1.amazonaws.com/datascience-pipeline-executor:latest
+  HealthCheckPath:
+    Type: String
+    Default: /healthcheck
+Resources:
+  SecurityGroup:
+    Type: "AWS::EC2::SecurityGroup"
+    Properties:
+      GroupDescription: Security Group for Example Replication Group
+      SecurityGroupIngress:
+        - CidrIp: !Ref CidrIp
+          FromPort: !Ref RedisPort
+          ToPort: !Ref RedisPort
+          IpProtocol: tcp
+      VpcId: !Ref VpcId
+  SubnetGroup:
+    Type: "AWS::ElastiCache::SubnetGroup"
+    Properties:
+      Description: Subnet Group for Example Replication Group
+      SubnetIds:
+        - !Ref SubnetA
+        - !Ref SubnetB
+  ReplicationGroup:
+    Type: "AWS::ElastiCache::ReplicationGroup"
+    Properties:
+      AutomaticFailoverEnabled: !Ref MultiAZSupport
+      CacheNodeType: !Ref CacheNodeType
+      CacheSubnetGroupName: !Ref SubnetGroup
+      Engine: redis
+      NumCacheClusters: !Ref NumCacheClusters
+      Port: !Ref RedisPort
+      PreferredMaintenanceWindow: !Ref PreferredMaintenanceWindow
+      ReplicationGroupDescription: !Ref ReplicationGroupDescription
+      SecurityGroupIds:
+        - !GetAtt
+          - SecurityGroup
+          - GroupId
+      SnapshotRetentionLimit: !Ref SnapshotRetentionLimit
+      SnapshotWindow: !Ref SnapshotWindow
+  # Default main network security group
+  DefaultNetwork:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for default network.
+      VpcId: !ImportValue
+        "Fn::Sub": "${VPCStackName}-VPCID"
+  InboundRule:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      IpProtocol: tcp
+      GroupId: !GetAtt DefaultNetwork.GroupId
+      CidrIp: 0.0.0.0/0
+      FromPort: 2049
+      ToPort: 2049
+  FileSystemResource:
+    Type: "AWS::EFS::FileSystem"
+    Properties:
+      PerformanceMode: maxIO
+      Encrypted: true
+      FileSystemTags:
+        - Key: !Ref FileSystemTagsName
+          Value: !Ref FileSystemTagsValue
+  MountTargetResource1:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystemResource
+      SubnetId: !ImportValue
+        "Fn::Sub": "${VPCStackName}-PrivateSubnet1ID"
+      SecurityGroups:
+        - !Ref DefaultNetwork
+  MountTargetResource2:
+    Type: AWS::EFS::MountTarget
+    Properties:
+      FileSystemId: !Ref FileSystemResource
+      SubnetId: !ImportValue
+        "Fn::Sub": "${VPCStackName}-PrivateSubnet2ID"
+      SecurityGroups:
+        - !Ref DefaultNetwork
+  AccessPointResource:
+    Type: "AWS::EFS::AccessPoint"
+    Properties:
+      AccessPointTags:
+        - Key: Name
+          Value: FargateShared
+      FileSystemId: !Ref FileSystemResource
+      RootDirectory:
+        Path: "/datacliniq_shared"
+        CreationInfo:
+          OwnerGid: 0
+          OwnerUid: 0
+          Permissions: 744
+      PosixUser:
+        Gid: 0
+        Uid: 0
+  Cluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: !Ref ClusterName
+      CapacityProviders:
+        - FARGATE
+      ClusterSettings:
+        - Name: containerInsights
+          Value: enabled
+  DataCliniqExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action:
+              - sts:AssumeRole
+            Condition: {}
+            Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+        Version: 2012-10-17
+      ManagedPolicyArns:
+        - "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+      Policies:
+        - PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:CreateLogGroup
+                  - logs:PutLogEvents
+                  - logs:GetLogEvents
+                  - logs:GetLogRecord
+                  - logs:GetLogGroupFields
+                  - logs:GetQueryResults
+                  - logs:DescribeLogGroups
+                Resource:
+                  - !Sub "arn:aws:logs:${AWS::Region}:${AWS::AccountId}:log-group:/ecs/airflow/*"
+
+            Version: 2012-10-17
+          PolicyName: LogAccess
+
+  ECSTaskDefinitionDatamanager:
+    Type: "AWS::ECS::TaskDefinition"
+    Properties:
+      ContainerDefinitions:
+        - LogConfiguration:
+            Options:
+              awslogs-group: /ecs/airflow/datamanager
+              awslogs-region: us-east-1
+              awslogs-stream-prefix: ecs
+              awslogs-create-group: "true"
+            LogDriver: awslogs
+          Name: datamanager
+          Image: !Ref DataManagerImageURI
+          Essential: true
+          MountPoints:
+            - ContainerPath: /datacliniq_shared
+              SourceVolume: shared
+      Family: datamanager
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      TaskRoleArn: !Ref LakeNeuronIngestionTaskRole
+      Volumes:
+        - EFSVolumeConfiguration:
+            AuthorizationConfig:
+              AccessPointId: !Ref AccessPointResource
+              IAM: ENABLED
+            FilesystemId: !Ref FileSystemResource
+            TransitEncryption: ENABLED
+          Name: shared
+      Cpu: 256
+      Memory: 2GB
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !Ref DataCliniqExecutionRole
+      Tags:
+        - Key: "ecs:taskDefinition:createdFrom"
+          Value: ecs-console-v2
+        - Key: "ecs:taskDefinition:stackId"
+          Value: !Ref "AWS::StackId"
+  LakeneuronIngestionTaskDefinition:
+    Type: "AWS::ECS::TaskDefinition"
+    Properties:
+      ContainerDefinitions:
+        - LogConfiguration:
+            Options:
+              awslogs-group: /ecs/airflow/lakeneuron-ingestion
+              awslogs-region: us-east-1
+              awslogs-stream-prefix: ecs
+              awslogs-create-group: "true"
+            LogDriver: awslogs
+          Name: datamanager
+          Image: !Ref DataManagerImageURI
+          Essential: true
+      Family: lakeneuron-ingestion
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      TaskRoleArn: !Ref LakeNeuronIngestionTaskRole
+      Cpu: 4096
+      Memory: 30GB
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !Ref DataCliniqExecutionRole
+      Tags:
+        - Key: PROJECT
+          Value: Lakeneuron
+        - Key: "ecs:taskDefinition:stackId"
+          Value: !Ref "AWS::StackId"
+  ECSTaskDefinitionPipelineExecutor:
+    Type: "AWS::ECS::TaskDefinition"
+    Properties:
+      ContainerDefinitions:
+        - LogConfiguration:
+            Options:
+              awslogs-group: /ecs/airflow/pipelineexecutor
+              awslogs-region: us-east-1
+              awslogs-stream-prefix: ecs
+              awslogs-create-group: "true"
+            LogDriver: awslogs
+          Name: pipelineexecutor
+          Image: !Ref PipelineExecutorImageURI
+          Essential: true
+          MountPoints:
+            - ContainerPath: /datacliniq_shared
+              SourceVolume: shared
+      Family: pipelineexecutor
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      TaskRoleArn: !Ref LakeNeuronIngestionTaskRole
+      Volumes:
+        - EFSVolumeConfiguration:
+            AuthorizationConfig:
+              AccessPointId: !Ref AccessPointResource
+              IAM: ENABLED
+            FilesystemId: !Ref FileSystemResource
+            TransitEncryption: ENABLED
+          Name: shared
+      Cpu: 16384
+      Memory: 32GB
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !Ref DataCliniqExecutionRole
+      Tags:
+        - Key: "ecs:taskDefinition:createdFrom"
+          Value: ecs-console-v2
+        - Key: "ecs:taskDefinition:stackId"
+          Value: !Ref "AWS::StackId"
+  ECSTaskDefinitionDatascienceExecutor:
+    Type: "AWS::ECS::TaskDefinition"
+    Properties:
+      ContainerDefinitions:
+        - LogConfiguration:
+            Options:
+              awslogs-group: /ecs/airflow/datascienceexecutor
+              awslogs-region: us-east-1
+              awslogs-stream-prefix: ecs
+              awslogs-create-group: "true"
+            LogDriver: awslogs
+          Name: datascienceexecutor
+          Image: !Ref DatascienceExecutorImageURI
+          Essential: true
+      Family: datascienceexecutor
+      NetworkMode: awsvpc
+      RequiresCompatibilities:
+        - FARGATE
+      TaskRoleArn: !Ref LakeNeuronIngestionTaskRole
+      Cpu: 16384
+      Memory: 120GB
+      RuntimePlatform:
+        CpuArchitecture: X86_64
+        OperatingSystemFamily: LINUX
+      ExecutionRoleArn: !Ref DataCliniqExecutionRole
+      Tags:
+        - Key: "ecs:taskDefinition:createdFrom"
+          Value: ecs-console-v2
+        - Key: "ecs:taskDefinition:stackId"
+          Value: !Ref "AWS::StackId"
+  LakeNeuronIngestionTaskRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action:
+              - sts:AssumeRole
+            Condition: {}
+            Effect: Allow
+            Principal:
+              Service: ecs-tasks.amazonaws.com
+        Version: 2012-10-17
+      Policies:
+        - PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "elasticfilesystem:ClientMount"
+                  - "elasticfilesystem:ClientWrite"
+                  - "elasticfilesystem:ClientRootAccess"
+                Resource:
+                  - !GetAtt FileSystemResource.Arn
+                Condition:
+                  StringEquals:
+                    elasticfilesystem:AccessPointArn: !GetAtt AccessPointResource.Arn
+            Version: 2012-10-17
+          PolicyName: ECSOnFargateReadWitePolicy
+        - PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action:
+                  - "s3:GetObject*"
+                  - "s3:PutObject*"
+                Resource: !Split [",", !Ref DatalakeBucketObjects]
+              - Effect: Allow
+                Action:
+                  - "s3:GetBucket*"
+                  - "s3:ListBucket*"
+                Resource: !Split [",", !Ref DatalakeBuckets]
+            Version: 2012-10-17
+          PolicyName: S3ReadWriteDatalakeBuckets
+
+Outputs:
+  RGEndpoint:
+    Description: The primary endpoint location
+    Value: !Join
+      - ""
+      - - "redis://"
+        - !GetAtt
+          - ReplicationGroup
+          - PrimaryEndPoint.Address
+        - ":"
+        - !GetAtt
+          - ReplicationGroup
+          - PrimaryEndPoint.Port
+    Export:
+      Name: !Sub "${AWS::StackName}-RGEndpoint"
+  ElasticacheVPCId:
+    Description: VPC used by the elasticache
+    Value: !Ref VpcId
+    Export:
+      Name: !Sub "${AWS::StackName}-ElaticacheVPCID"
+  DefaultNetwork:
+    Description: Security group for default network.
+    Value: !Ref DefaultNetwork
+    Export:
+      Name: !Sub "${AWS::StackName}-DefaultNetwork"
+  SubnetA:
+    Description: Subnet A used by the elasticache
+    Value: !Ref SubnetA
+    Export:
+      Name: !Sub "${AWS::StackName}-SubnetA"
+  SubnetB:
+    Description: Subnet B used by the elasticache
+    Value: !Ref SubnetB
+    Export:
+      Name: !Sub "${AWS::StackName}-SubnetB"
+  SecurityGroup:
+    Description: Security group used by the elasticache
+    Value: !Ref SecurityGroup
+    Export:
+      Name: !Sub "${AWS::StackName}-SecurityGroup"
+  PrivateSubnet1:
+    Description: Private subnet 1 for ECS tasks
+    Value: !ImportValue
+      "Fn::Sub": "${VPCStackName}-PrivateSubnet1ID"
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet1"
+  PrivateSubnet2:
+    Description: Private subnet 2 for ECS tasks
+    Value: !ImportValue
+      "Fn::Sub": "${VPCStackName}-PrivateSubnet2ID"
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet2"

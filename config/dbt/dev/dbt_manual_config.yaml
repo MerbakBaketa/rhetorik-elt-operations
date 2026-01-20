@@ -1,0 +1,11 @@
+models:
+  - name: "email_validation_status"
+    flags:
+      full-refresh: true
+
+macros:
+  - name: "macro1"
+    args:
+      arg1: "value1"
+    flags:
+      target: "dev"

@@ -1,0 +1,92 @@
+---
+jobs:
+  - name: ln_office_fill_pit
+    description: 'Fills the Assembly PIT for Office entity with records to be assembled'
+    execution_steps:
+      - command: runop
+        object: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: "%database_name%.leadneuron.ln_office_pit"
+          processed_sources:
+            - rampedup.rampedup_office_pit__processed
+            - infobel.infobel_office_pit__processed
+            - g5k.g5k_office_pit__processed
+            - dnb.dnb_office_pit__processed
+    timeout: 1 hours
+
+  - name: ln_office_process_rep_ids
+    description: 'Assigns REP IDs to Company records'
+    execution_steps:
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_office__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_office_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_office_rep_id"
+      - command: runop
+        object: process_office_rep_ids
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_office__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_office_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_office_rep_id"
+    timeout: 8 hours
+
+  - name: ln_office_assemble_partner
+    description: 'Assembles the Office records from multiple sources'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_office_pit__selected_partner
+      - command: build
+        select:
+          - int_ln_office__assembled_partner
+      - command: build
+        select:
+          - ln_office_pit__assembled_partner
+      - command: build
+        select:
+          - ln_office_last_seen_date__partner
+    timeout: 20 hours
+
+  - name: ln_office_merge_assembled_partner
+    description: 'Merges the assembled Office records to all-time assembled'
+    execution_steps:
+      - command: runop
+        object: merge_assembled_records
+        args:
+          all_time_assembled_table: "ln_office__assembled_partner"
+          pit_assembled_table: "ln_office_pit__assembled_partner"
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_office__assembled_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_office_rep_id"
+      - command: runop
+        object: update_ln_last_seen_date
+        args:
+          ln_assembled_relation: "%database_name%.leadneuron.ln_office__assembled_partner"
+          ln_last_seen_date_relation: "%database_name%.leadneuron.ln_office_last_seen_date__partner"
+          update_path_expression: office_data:office_last_seen_date
+          message_assembled_expression: "Starting update office_last_seen_date in the office assembled"
+      - command: build
+        select:
+          - tag:orchestration-office-pre-published-partner
+      - command: build
+        select:
+          - int_ln_office_counts_per_company_partner
+      - command: runop
+        object: update_ln_counts_per_corpo_entity
+        args:
+          corpo_assembled_relation: "%database_name%.leadneuron.ln_company__assembled_partner"
+          corpo_published_relation: "%database_name%.leadneuron.ln_company__pre_published_partner"
+          ln_counts_relation: "%database_name%.leadneuron.int_ln_office_counts_per_company_partner"
+          id_expression: company_id
+          counts_expression: company_number_of_offices
+          update_path_expression: company_data:company_number_of_offices
+          to_deduplicate_expression: false
+          message_assembled_expression: "Starting update the number of offices in the company assembled"
+          message_published_expression: "Starting update the number of offices in the company pre published"
+    timeout: 10 hours

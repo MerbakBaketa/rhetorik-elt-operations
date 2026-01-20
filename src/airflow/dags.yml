@@ -1,0 +1,186 @@
+---
+- dag_id: neuron360_corpo_office_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(DATA, 'office_id', DATA:office_data:office_id::varchar) AS DATA from RHETORIKDB.LEADNEURON.LN_OFFICE__PUBLISHED_PARTNER
+    indexed_column: DATA
+    id_field_name: office_id
+    opensearch_index: office-partner-v3.1
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "office-partner"
+
+- dag_id: neuron360_delete_outdated_corpo_office_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: delete
+    query: SELECT DATA FROM RHETORIKDB.LEADNEURON.LN_OFFICE__DELETE_INDEX_PARTNER
+    indexed_column: DATA
+    id_field_name: office_id
+    opensearch_index: office-partner-v3.1
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "office-partner"
+      - "delete"
+
+- dag_id: neuron360_corpo_autocomplete_office_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(data, '$updated_dt', UPDATED_DT, true) as DATA FROM RHETORIKDB.LEADNEURON.LN_OFFICE__AUTOCOMPLETE_PARTNER
+    indexed_column: DATA
+    id_field_name: id
+    opensearch_index: autocomplete-office-partner-v2
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "office-partner"
+      - "autocomplete"
+
+- dag_id: neuron360_corpo_company_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(DATA, 'company_id', DATA:company_data:company_id::varchar) AS DATA from RHETORIKDB.LEADNEURON.LN_COMPANY__PUBLISHED_PARTNER
+    indexed_column: DATA
+    id_field_name: company_id
+    opensearch_index: company-partner-v3.1
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "company-partner"
+
+- dag_id: neuron360_delete_outdated_corpo_company_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: delete
+    query: SELECT DATA FROM RHETORIKDB.LEADNEURON.LN_COMPANY__DELETE_INDEX_PARTNER
+    indexed_column: DATA
+    id_field_name: company_id
+    opensearch_index: company-partner-v3.1
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "company-partner"
+      - "delete"
+
+- dag_id: neuron360_corpo_autocomplete_company_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(data, '$updated_dt', UPDATED_DT, true) as DATA FROM RHETORIKDB.LEADNEURON.LN_COMPANY__AUTOCOMPLETE_PARTNER
+    indexed_column: DATA
+    id_field_name: id
+    opensearch_index: autocomplete-company-partner-v2
+    tags:
+      - "neuron360"
+      - "corpo"
+      - "company-partner"
+      - "autocomplete"
+
+- dag_id: neuron360_profile_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(DATA, 'profile_id', id, true) AS DATA FROM RHETORIKDB.LEADNEURON.LN_PROFILE__INDEX_PARTNER
+    indexed_column: DATA
+    id_field_name: profile_id
+    opensearch_index: profile-partner-v3.1
+    tags:
+      - "neuron360"
+      - "profile"
+      - "partner"
+
+- dag_id: neuron360_delete_outdated_profile_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: delete
+    query: SELECT DATA FROM RHETORIKDB.LEADNEURON.LN_PROFILE__DELETE_INDEX_PARTNER
+    indexed_column: DATA
+    id_field_name: profile_id
+    opensearch_index: profile-partner-v3.1
+    tags:
+      - "neuron360"
+      - "profile"
+      - "partner"
+      - "delete"
+
+- dag_id: neuron360_profile_partner
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT DATA FROM RHETORIKDB.LEADNEURON.LN_PROFILE__AUTOCOMPLETE_PARTNER
+    indexed_column: DATA
+    id_field_name: id
+    opensearch_index: autocomplete-profile-partner-v1
+    tags:
+      - "neuron360"
+      - "profile"
+      - "partner"
+      - "autocomplete"
+
+- dag_id: neuron360_contact
+  template: fusion_indexer_dag_template
+  attributes:
+    action: index
+    query: SELECT OBJECT_INSERT(DATA, 'contact_id', contact_id, true) AS DATA  FROM RHETORIKDB.LEADNEURON.LN_CONTACT__PUBLISHED
+    indexed_column: DATA
+    id_field_name: contact_id
+    opensearch_index: contact-v1
+    table_prefix: contact__
+    batch_prefix: contact__
+    failure_table_prefix: contact_unprocessed__
+    snowflake_ingester_conn_id: snowflake_default
+    snowflake_publisher_conn_id: snowflake_default
+    snowflake_transformer_conn_id: snowflake_default
+    s3_bucket: rhetorik-datalake
+    tags:
+      - "neuron360"
+      - "contact"
+      - "index"
+
+- dag_id: neuron360_delete_outdated_contact
+  template: fusion_indexer_dag_template
+  attributes:
+    action: delete
+    query: SELECT DATA FROM RHETORIKDB.LEADNEURON.LN_CONTACT__DELETE_INDEX
+    indexed_column: DATA
+    id_field_name: contact_id
+    opensearch_index: contact-v1
+    table_prefix: contact__
+    batch_prefix: contact__
+    failure_table_prefix: contact_unprocessed__
+    snowflake_ingester_conn_id: snowflake_default
+    snowflake_publisher_conn_id: snowflake_default
+    snowflake_transformer_conn_id: snowflake_default
+    s3_bucket: rhetorik-datalake
+    tags:
+      - "neuron360"
+      - "contact"
+      - "delete"
+      - "outdated"
+
+- dag_id: dei_ethnicity_state_aggregation
+  template: dei_dag_template
+  attributes:
+    input_dbt_job_id: 541621
+    results_dbt_job_id: 550120
+    dbt_cloud_conn_id: dbt_cloud_dev
+    input_table: rhetorikdb_qa.dei.dei_profile_ethnicity_aggregation_input
+    mprt_table: rhetorik_datalake_qa.dei.dei_profile_ethnicity_aggregation_mprt
+    location_type: state
+    project: ethnicity
+
+- dag_id: dei_gender_state_aggregation
+  template: dei_dag_template
+  attributes:
+    input_dbt_job_id: 550108
+    results_dbt_job_id: 550122
+    dbt_cloud_conn_id: dbt_cloud_dev
+    input_table: rhetorikdb_qa.dei.dei_profile_gender_aggregation_input
+    mprt_table: rhetorik_datalake_qa.dei.dei_profile_gender_aggregation_mprt
+    location_type: state
+    project: gender

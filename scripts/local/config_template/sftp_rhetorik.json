@@ -1,0 +1,5 @@
+{
+    "conn_type": "sftp",
+    "login": "metadata",
+    "host": "sftp.rhetorik.com"
+}

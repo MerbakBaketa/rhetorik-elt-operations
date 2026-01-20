@@ -1,0 +1,101 @@
+---
+jobs:
+  - name: pf_from_ln_fill_pit
+    description: 'Loads N360 profiles for Profile Finder'
+    execution_steps:
+      - command: runop
+        object: start_pf_from_ln_processing
+        args:
+          source_table: "%database_name%.profile_finder.stg_pf_unprocessed_ln_profiles"
+          source_table_id_column: id
+    timeout: 5 hours
+
+  - name: pf_from_ln_process_profiles
+    description: 'Transforms N360 profiles to Profile Finder profiles'
+    execution_steps:
+      - command: build
+        select:
+          - tag:pit_selected_step
+      - command: build
+        select:
+          - tag:pf_pit_processed_step
+    timeout: 10 hours
+
+  - name: pf_from_ln_process_swoop_normalizations
+    description: 'Applies normalizations of Swoop legacy'
+    execution_steps:
+      - command: build
+        select:
+          - int_swoop_legacy_location_normalization_pit__processed
+          - int_swoop_legacy_company_normalization_pit__processed
+          - int_swoop_legacy_campus_normalization_pit__processed
+      - command: runop
+        object: merge_into_swoop_normalization_mrrt_tables
+    timeout: 20 hours
+
+  - name: insert_to_swn_mrrt_table
+    description: 'Merges to MRRT tables the results of Swoop Normalizations'
+    execution_steps:
+      - command: run
+        select:
+          - +int_swoop_legacy_location_normalization_pit__processed
+      - command: run
+        select:
+          - +int_swoop_legacy_company_normalization_pit__processed
+      - command: run
+        select:
+          - +int_swoop_legacy_campus_normalization_pit__processed
+      - command: run-operation
+        object: merge_into_swoop_normalization_mrrt_tables
+
+  - name: pf_from_ln_merge_processed_profiles
+    description: 'Merges pit processed profiles to all time process'
+    execution_steps:
+      - command: runop
+        object: merge_pf_pit_processed_to_all_time
+        args:
+          target_unique_id_column: target_unique_id
+          pit_processed_table: "%database_name%.profile_finder.pf_ln_profiles_pit__processed"
+          processed_table: "%database_name%.profile_finder.pf_profiles__processed"
+      - command: build
+        select:
+          - tag:orchestration-pf-pre-published
+      - command: build
+        select:
+          - pf_ln_profiles_pit__processed+
+    timeout: 15 hours
+
+  - name: pf_gender_output_processing
+    description: ''
+    execution_steps:
+      - command: build
+        select:
+          - +gender_pf_profile__processed
+    timeout: 10 minutes
+
+  - name: profile_finder_refresh_demo_view
+    description: ''
+    execution_steps:
+      - command: build
+        select:
+          - profile_data_demo+
+    timeout: 1 hours
+
+  - name: refresh_profile_data
+    description: ''
+    execution_steps:
+      - command: run
+        select:
+          - profile_data_experience_education
+          - profile_data_fill_rate
+
+  - name: trigger_profile_finder_process_merge_stage
+    description: 'This job triggers processing of merge stage profiles, add external url data if available'
+    execution_steps:
+      - command: run
+        select:
+          - profile_data_external_profile_urls
+          - profile_data_merge_stage__processed
+          - profile_data_merge_stage__merged_with_existing_profiles
+          - profile_data_merge_stage_ready_to_merge
+    timeout: 20 hours

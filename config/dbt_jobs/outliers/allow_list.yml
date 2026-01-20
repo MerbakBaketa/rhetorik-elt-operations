@@ -1,0 +1,18 @@
+---
+jobs:
+  - name: insert_corpo_allow_list
+    description: ''
+    execution_steps:
+      - command: runop
+        object: insert_corpo_allow_list
+      - command: runop
+        object: insert_contact_blocking_keys
+        args:
+          profile_contact_blocking_key: leadneuron.int_ln_company_domain_outlier_blocking_keys_input
+    timeout: 5 hours
+  - name: sync_outliers
+    description: ''
+    execution_steps:
+      - command: runop
+        object: sync_outliers
+    timeout: 30 minutes

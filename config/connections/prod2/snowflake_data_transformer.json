@@ -1,0 +1,13 @@
+{
+    "conn_type": "snowflake",
+    "login": "$DB_CI_USER",
+    "schema": "$SCHEMA_NAME",
+    "extra": {
+      "private_key_content": "$SNOWFLAKE_PRIVATE_KEY",
+      "account": "fea19269.us-east-1",
+      "warehouse": "DATA_TRANSFORMATION_WAREHOUSE",
+      "database": "$DB_CI_DBNAME",
+      "region": "us-east-1",
+      "role": "$DB_CI_ROLE"
+    }
+}

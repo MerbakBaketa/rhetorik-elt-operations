@@ -1,0 +1,50 @@
+---
+jobs:
+  - name: dnb_fill_corpo_pit
+    description: 'Fills the PIT table for DNB with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: ORGANIZATION_DATA
+          pit_table: "%database_name%.dnb.dnb_corpo_pit"
+          source_table: "%database_name%.dnb.stg_dnb_latest_cmpelk"
+    timeout: 30 minutes
+
+  - name: dnb_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:dnb_dc_microservices_input
+    timeout: 30 minutes
+
+  - name: dnb_process_corpo
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - tag:dnb_pit_processed_step
+      - command: build
+        select:
+          - int_dnb_corpo_pit__processed+
+    timeout: 5 hours
+
+  - name: dnb_merged_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.dnb.dnb_company_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.dnb.dnb_company__processed"
+          pit_rejected_view: "%database_name%.dnb.stg_dnb_corpo_pit__rejected"
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.dnb.dnb_office_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.dnb.dnb_office__processed"
+          pit_rejected_view: "%database_name%.dnb.stg_dnb_corpo_pit__rejected"
+    timeout: 30 minutes

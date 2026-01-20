@@ -1,0 +1,1 @@
+git+ssh://git@bitbucket.org/rhetorik/rhetorik-datascience-scripts.git@main#egg=datascience-scripts

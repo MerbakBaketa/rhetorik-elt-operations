@@ -1,0 +1,50 @@
+---
+jobs:
+  - name: infobel_fill_corpo_pit
+    description: 'Fills the PIT table for Infobel with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: '"*"'
+          pit_table: "%database_name%.infobel.infobel_corpo_pit"
+          source_table: "%database_name%.infobel.stg_infobel_latest_raw_world_extract"
+    timeout: 1 hours
+
+  - name: infobel_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:infobel_dc_microservices_input
+    timeout: 1 hours
+
+  - name: infobel_process_corpo
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - tag:infobel_pit_processed_step
+      - command: build
+        select:
+          - int_infobel_corpo_pit__processed+
+    timeout: 5 hours
+
+  - name: infobel_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.infobel.infobel_company_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.infobel.infobel_company__processed"
+          pit_rejected_view: "%database_name%.infobel.stg_infobel_corpo_pit__rejected"
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.infobel.infobel_office_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.infobel.infobel_office__processed"
+          pit_rejected_view: "%database_name%.infobel.stg_infobel_corpo_pit__rejected"
+    timeout: 2 hours

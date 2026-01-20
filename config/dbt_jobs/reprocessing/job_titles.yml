@@ -1,0 +1,12 @@
+---
+jobs:
+  - name: reprocess_job_title_details_from_profiles
+    description: Reprocess ROC Job Title Profiles
+    execution_steps:
+      - command: runop
+        object: reprocess_job_title_details_from_profiles
+        args:
+          id_expression: id
+          profile_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          result_table_name: ln_profile_pit__assembled_partner_bad_job_details__reprocessed
+    timeout: 10 hours

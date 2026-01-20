@@ -1,0 +1,95 @@
+from datetime import datetime
+
+from airflow.models.dag import DAG
+from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
+from rhetorik.helpers.config_helper import (
+    get_config_from_variable,
+    get_lakeneuron_ingestion_config,
+)
+from rhetorik.operators.ms_teams_webhook_operator import on_failure
+
+DAG_ID = "{{dag_id}}"
+
+CONFIG_JSON_SCHEMA: dict = {
+    "type": "object",
+    "properties": {
+        "table_mappings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "source_table": {
+                        "type": "string",
+                        "description": "source table i.e: RHETORIKDB_DEV.EXAMPLE_SCHEMA_SOURCE.TABLE_SOURCE",
+                    },
+                    "destination_table": {
+                        "type": "string",
+                        "description": "destination table i.e: TABLE_DESTINATION",
+                    },
+                    "table_create_query": {"type": "string"},
+                    "sync_query": {"type": "string"},
+                },
+            },
+        },
+        "snowflake_ingester_conn_id": {"type": "string"}, 
+        "destination_schema": {"type": "string"},
+        "lakeneuron_ingestion_config_key": {"type": "string"},
+    },
+    "required": ["table_mappings", "snowflake_ingester_conn_id", "destination_schema"],
+}
+
+DEFAULT_CONFIG: dict = {
+    "table_mappings": {{table_mappings}},
+    "snowflake_ingester_conn_id": "{{snowflake_ingester_conn_id}}",
+    "destination_schema": "{{destination_schema}}", 
+    "lakeneuron_ingestion_config_key": "{{lakeneuron_ingestion_config_key}}",
+}
+
+config: dict = get_config_from_variable(DAG_ID, CONFIG_JSON_SCHEMA, DEFAULT_CONFIG)
+
+lakeneuron_ingestion_config: dict = get_lakeneuron_ingestion_config(
+    config.get("lakeneuron_ingestion_config_key")
+)
+
+snowflake_ingester_conn_id = config.get(
+    "snowflake_ingester_conn_id",
+    lakeneuron_ingestion_config.get("snowflake_ingester_conn_id", "snowflake_default"),
+)
+
+args: dict = {
+    "owner": "rhetorik",
+    "retries": 1,
+    "ms_teams_conn_id": lakeneuron_ingestion_config.get(
+        "ms_teams_conn_id", "lakeneuron_ops_channel"
+    ),
+}
+
+with DAG(
+    DAG_ID,
+    start_date=datetime(2022, 8, 8),
+    default_args=args,
+    schedule="@weekly",
+    catchup=False,
+    tags={{tags}},
+) as dag:
+
+    group_tasks_copy_data = [
+        (
+            SQLExecuteQueryOperator(
+                task_id=f'create_if_necessary_table_or_view_{param["destination_table"]}',
+                sql=param["table_create_query"],
+                conn_id=snowflake_ingester_conn_id,
+                on_failure_callback=on_failure,
+            ),
+            SQLExecuteQueryOperator(
+                task_id=f'sync_data_from_{param["source_table"]}_to_{param["destination_table"]}',
+                sql=param["sync_query"],
+                conn_id=snowflake_ingester_conn_id,
+                on_failure_callback=on_failure,
+            ),
+        )
+        for param in config["table_mappings"]
+    ]
+
+    for group_task in group_tasks_copy_data:
+        group_task[0] >> group_task[1]

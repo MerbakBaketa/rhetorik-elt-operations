@@ -1,0 +1,29 @@
+---
+jobs:
+  - name: backup_current_company_published_partner
+    description: This dbt job is used to backup current company published partner
+    execution_steps:
+      - command: runop
+        object: do_table_backup
+        args:
+          backup_table: "%database_name%.leadneuron.ln_company__published_partner"
+          source_table: "%database_name%.leadneuron.ln_company__published_partner"
+    timeout: 5 minutes
+
+  - name: publish_company_partner
+    description: This dbt job is used to clone temporary company published partner to company published partner
+    execution_steps:
+      - command: runop
+        object: do_table_clone
+        args:
+          clone_table: "%database_name%.leadneuron.ln_company__published_partner"
+          source_table: "%database_name%.leadneuron.ln_company__pre_published_partner"
+    timeout: 5 minutes
+
+  - name: publish_company_others_tables_partner
+    description: This dbt job is used to execute all tables depending on the publication
+    execution_steps:
+      - command: build
+        select:
+          - tag:orchestration-company-published-partner
+    timeout: 15 hours

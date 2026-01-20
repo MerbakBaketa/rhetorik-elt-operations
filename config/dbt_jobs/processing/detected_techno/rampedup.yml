@@ -1,0 +1,40 @@
+---
+jobs:
+  - name: rampedup_fill_detected_techno_pit
+    description: 'Fills the PIT table for RampedUp with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: techno_data
+          pit_table: "%database_name%.rampedup.rampedup_detected_techno_pit"
+          source_table: "%database_name%.rampedup.stg_rampedup_install_feed"
+    timeout: 2 hours
+
+  - name: rampedup_detected_techno_prepare_dc_microservices_input
+    description: ''
+    execution_steps:
+      - command: run
+        select:
+          - +tag:rampedup_detected_techno_dc_microservices_input
+    timeout: 10 minutes
+
+  - name: rampedup_process_detected_techno
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - rampedup_detected_techno_pit__processed
+    timeout: 5 hours
+
+  - name: rampedup_detected_techno_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.rampedup.rampedup_detected_techno_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.rampedup.rampedup_detected_techno__processed"
+          pit_rejected_view: "%database_name%.rampedup.stg_rampedup_detected_techno_pit__rejected"
+    timeout: 45 minutes

@@ -1,0 +1,4 @@
+- dag_id: simple_dag_id
+  template: simple_dag
+  attributes:
+    bash_command: echo "Hello World"

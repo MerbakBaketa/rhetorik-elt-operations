@@ -1,0 +1,204 @@
+sources:
+  dnb:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: organization_data
+          pit_table: dnb.dnb_corpo_pit
+          source_table: rhetorikdb_qa.dnb.stg_dnb_latest_cmpelk
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: dnb.dnb_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: dnb.dnb_company_pit__processed
+            source_processed_table: dnb.dnb_company__processed
+            pit_rejected_view: dnb.stg_dnb_corpo_pit__rejected
+        - name: complete_feed_processing
+          entity: office
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: dnb.dnb_office_pit__processed
+            source_processed_table: dnb.dnb_office__processed
+            pit_rejected_view: dnb.stg_dnb_corpo_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_dnb_corpo_pit__selected
+      process_source:
+        select:
+          - tag:dnb_pit_processed_step
+          - int_dnb_corpo_pit__processed+
+
+  g5k:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: g5k.g5k_corpo_pit
+          source_table: rhetorik_datalake_qa.g5k.g5k_companies
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: g5k.g5k_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: g5k.g5k_company_pit__processed
+            source_processed_table: g5k.g5k_company__processed
+            pit_rejected_view: g5k.stg_g5k_corpo_pit__rejected
+        - name: complete_feed_processing
+          entity: office
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: g5k.g5k_office_pit__processed
+            source_processed_table: g5k.g5k_office__processed
+            pit_rejected_view: g5k.stg_g5k_corpo_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_g5k_corpo_pit__selected
+      process_source:
+        select:
+          - tag:g5k_pit_processed_step
+          - int_g5k_corpo_pit__processed+
+
+  infobel:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: infobel.infobel_corpo_pit
+          source_table: rhetorikdb_qa.infobel.stg_infobel_latest_raw_world_extract
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: infobel.infobel_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: infobel.infobel_company_pit__processed
+            source_processed_table: infobel.infobel_company__processed
+            pit_rejected_view: infobel.stg_infobel_corpo_pit__rejected
+        - name: complete_feed_processing
+          entity: office
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: infobel.infobel_office_pit__processed
+            source_processed_table: infobel.infobel_office__processed
+            pit_rejected_view: infobel.stg_infobel_corpo_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_infobel_corpo_pit__selected
+      process_source:
+        select:
+          - tag:infobel_pit_processed_step
+          - int_infobel_corpo_pit__processed+
+
+  rampedup:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: company_data
+          pit_table: rampedup.rampedup_corpo_pit
+          source_table: rhetorikdb_qa.rampedup.stg_rampedup_latest_companies
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rampedup.rampedup_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: rampedup.rampedup_company_pit__processed
+            source_processed_table: rampedup.rampedup_company__processed
+            pit_rejected_view: rampedup.stg_rampedup_corpo_pit__rejected
+        - name: complete_feed_processing
+          entity: office
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: rampedup.rampedup_office_pit__processed
+            source_processed_table: rampedup.rampedup_office__processed
+            pit_rejected_view: rampedup.stg_rampedup_corpo_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_rampedup_corpo_pit__selected
+      process_source:
+        select:
+          - tag:rampedup_corpo_pit_processed_step
+          - int_rampedup_corpo_pit__processed+
+
+  rtkc:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: rtkc.rtkc_corpo_pit
+          source_table: rhetorik_datalake_qa.rtkc.rhetorik_companies_curated
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rtkc.rtkc_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: rtkc.rtkc_company_pit__processed
+            source_processed_table: rtkc.rtkc_company__processed
+            pit_rejected_view: rtkc.stg_rtkc_corpo_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_rtkc_corpo_pit__selected
+      process_source:
+        select:
+          - tag:rtkc_pit_processed_step
+          - int_rtkc_corpo_pit__processed+
+  rtkc_ai:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: rtkc_ai.rtkc_ai_corpo_pit
+          source_table: rhetorikdb_qa.rtkc_ai.stg_rtkc_ai_latest_rtkc_companies
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rtkc_ai.rtkc_ai_corpo_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: company
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: rtkc_ai.rtkc_ai_company_pit__processed
+            source_processed_table: rtkc_ai.rtkc_ai_company__processed
+            pit_rejected_view: rtkc_ai.stg_rtkc_ai_corpo_pit__rejected
+    models:
+      Refreshes_rtkc_ai_raw_feed:
+        select:
+          - stg_rtkc_ai_company_feed
+      prepare_dc_microservices:
+        select:
+          - stg_rtkc_ai_corpo_pit__selected
+      process_source:
+        select:
+          - tag:rtkc_ai_pit_processed_step
+          - int_rtkc_ai_corpo_pit__processed+

@@ -1,0 +1,21 @@
+---
+jobs:
+  - name: backup_current_pf_published
+    description: This dbt job is used to backup current pf published
+    execution_steps:
+      - command: runop
+        object: do_table_backup
+        args:
+          backup_table: "%database_name%.rhetorik_view.profile_data"
+          source_table: "%database_name%.rhetorik_view.profile_data"
+    timeout: 5 minutes
+
+  - name: publish_pf
+    description: This dbt job is used to clone temporary profile published to profile published pf
+    execution_steps:
+      - command: runop
+        object: do_table_clone
+        args:
+          clone_table: "%database_name%.rhetorik_view.profile_data"
+          source_table: "%database_name%.profile_finder.profile_data__pre_published"
+    timeout: 5 minutes

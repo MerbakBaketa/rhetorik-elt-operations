@@ -1,0 +1,179 @@
+import logging
+from datetime import datetime
+from typing import Any, Dict, List
+
+from airflow import XComArg
+from airflow.decorators import dag, task, task_group
+from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
+from airflow.providers.dbt.cloud.operators.dbt import DbtCloudRunJobOperator
+from rhetorik.config.datascience_scripts import DEIDagConfig, DEITaskConfig
+from rhetorik.config.dc_microservices import DCMicroservicesConfig
+from rhetorik.operators.ms_teams_webhook_operator import on_failure, on_success
+from rhetorik.task_groups.datascience_scripts import execute_datascience_script
+from rhetorik.task_groups.datascience_scripts.execute_datascience_script import (
+    execute_datascience_script,
+)
+from airflow.utils.trigger_rule import TriggerRule
+
+logger = logging.getLogger(__name__)
+
+SNOWFLAKE_MAX_FIlE_SIZE: int = 4900000000
+EVERY_QUARTER: str = "0 0 15 */3 *"
+
+
+DAG_ID: str = "{{ dag_id }}"
+
+DEFAULT_ARGS: Dict[str, Any] = {
+    "owner": "rhetorik",
+    "ms_teams_conn_id": "dei_ops_channel",
+    "dbt_cloud_conn_id": "{{ dbt_cloud_conn_id }}",
+    "on_failure_callback": on_failure,
+    "on_success_callback": on_success
+}
+
+
+dag_config: DEIDagConfig = DEIDagConfig.load_from_variable(
+    DAG_ID,
+    {
+        "input_table": "{{ input_table}}",
+        "mprt_table": "{{ mprt_table }}",
+        "input_dbt_job_id": {{ input_dbt_job_id }},
+        "results_dbt_job_id": {{ results_dbt_job_id }},
+        "dbt_cloud_conn_id": "{{ dbt_cloud_conn_id }}",
+        "location_type": "{{ location_type}}",
+        "project": "{{ project }}"
+    }
+)
+
+dc_microservice_config: DCMicroservicesConfig = (
+    DCMicroservicesConfig.load_from_variable(dag_config.dc_microservice_config_key)
+)
+
+@task
+def prepare_aggregation_input(location_query_results: XComArg) -> List[DEITaskConfig]:
+    locations: List[str] = [result[0] for result in location_query_results]
+    if 'all' not in locations:
+        locations.append('all')
+
+    logger.info("Retrieved %d %ss: %s", len(locations), dag_config.location_type, locations)
+
+    batch_date: str = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+
+    dei_task_configs: list[DEITaskConfig] = [
+        DEITaskConfig(
+            location=location,
+            location_type=dag_config.location_type,
+            batch_date=batch_date,
+            project=dag_config.project,
+            s3_reference_path=dag_config.s3_reference_path,
+            s3_bucket_name=dc_microservice_config.s3_bucket_name,
+            s3_input_path=f"{dag_config.s3_input_path}/{dag_config.project}/{dag_config.location_type}/{location}/{batch_date}",
+            s3_output_path=f"{dag_config.s3_output_path}/{dag_config.project}/{dag_config.location_type}/{location}/{batch_date}",
+        )
+        for location in locations
+    ]
+
+    return dei_task_configs
+
+
+def __get_batch_name_from_task_config(dei_aggregation_task_config: DEITaskConfig) -> str:
+    return f"{dei_aggregation_task_config.s3_input_path}/{dei_aggregation_task_config.project}_{dei_aggregation_task_config.location}_input"
+
+
+@task
+def build_export_input_to_s3_query(dei_aggregation_task_config: DEITaskConfig) -> str:
+    batch_name: str = __get_batch_name_from_task_config(dei_aggregation_task_config)
+
+    return f"""
+    COPY INTO @workspace.s3_datalake/{dei_aggregation_task_config.s3_input_path}/{batch_name}.parquet
+    FROM (
+        SELECT * exclude(added_dt, last_processed_dt) FROM {dag_config.input_table}_{dei_aggregation_task_config.location}
+    )
+    max_file_size = {SNOWFLAKE_MAX_FIlE_SIZE}
+    OVERWRITE = TRUE
+    HEADER = TRUE
+    FILE_FORMAT = workspace.datascience_parquet_format;
+    """
+
+
+@task
+def build_upload_results_to_snowflake_query(
+    dei_aggregation_task_config: DEITaskConfig,
+) -> str:
+    batch_name: str = __get_batch_name_from_task_config(dei_aggregation_task_config)
+
+    return f"""
+    COPY INTO {dag_config.mprt_table}(input_id, data, content_hash, added_dt, batch_name, batch_date)
+        from (
+            select
+                $1:id::varchar,
+                $1, 
+                md5($1::varchar),
+                current_timestamp(),
+                '{batch_name}',
+                '{dei_aggregation_task_config.batch_date}'
+            FROM @workspace.s3_datalake/{dei_aggregation_task_config.s3_output_path}
+        )
+        FILE_FORMAT = workspace.datascience_parquet_format
+    """
+
+
+@task_group("execute_aggregation")
+def execute_aggregation(dei_aggregation_task_config: DEITaskConfig):
+    export_to_s3_query: str = build_export_input_to_s3_query(dei_aggregation_task_config)
+
+    upload_to_snowflake_query: str = build_upload_results_to_snowflake_query(
+        dei_aggregation_task_config
+    )
+
+    export_to_s3_task: SQLExecuteQueryOperator = SQLExecuteQueryOperator(
+        task_id="export_input_to_s3",
+        sql=export_to_s3_query,
+        conn_id=dc_microservice_config.snowflake_transformer_conn_id,
+    )
+
+    upload_to_snowflake_task: SQLExecuteQueryOperator = SQLExecuteQueryOperator(
+        task_id="upload_results_to_snowflake",
+        sql=upload_to_snowflake_query,
+        conn_id=dc_microservice_config.snowflake_ingester_conn_id,
+    )
+
+    execute_datascience_task = execute_datascience_script(dei_aggregation_task_config)
+
+    export_to_s3_task >> execute_datascience_task >> upload_to_snowflake_task
+
+@dag(dag_id=DAG_ID, start_date=datetime(2023,12,31), schedule=None, tags=["dei", "{{ project }}", "{{ location_type }}"], catchup=False, default_args=DEFAULT_ARGS)
+def run_dei_aggregation():
+    prepare_dei_profile_input = DbtCloudRunJobOperator(
+        task_id="prepare_dei_profile_input_partner",
+        job_id=dag_config.input_dbt_job_id,
+        wait_for_termination=True,
+        additional_run_config={"threads_override": 8},
+        on_failure_callback=on_failure,
+        trigger_rule=TriggerRule.NONE_FAILED,
+    )
+
+    get_locations_task = SQLExecuteQueryOperator(
+        task_id="get_locations",
+        sql=f"select distinct {dag_config.location_type} from {dag_config.input_table}_state where {dag_config.location_type} is not null",
+        conn_id=dc_microservice_config.snowflake_transformer_conn_id,
+    )
+
+    aggregation_input: List[DEITaskConfig] = prepare_aggregation_input(get_locations_task.output)
+
+    execute_aggregations_task = execute_aggregation.expand(
+        dei_aggregation_task_config=aggregation_input
+    )
+
+    generate_dei_profile_results: DbtCloudRunJobOperator = DbtCloudRunJobOperator(
+        task_id="generate_dei_profile_results_partner",
+        job_id=dag_config.results_dbt_job_id,
+        wait_for_termination=True,
+        additional_run_config={"threads_override": 8},
+        on_failure_callback=on_failure,
+        trigger_rule=TriggerRule.NONE_FAILED,
+    )
+
+    prepare_dei_profile_input >> get_locations_task >> aggregation_input >> execute_aggregations_task >> generate_dei_profile_results
+
+run_dei_aggregation()

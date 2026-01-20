@@ -1,0 +1,52 @@
+---
+jobs:
+  - name: Deploy %environment_name% Views
+    description: 'Builds all view models that changed since last build except specified'
+    execution_steps:
+      - command: build
+        exclude:
+          - config.materialized:table
+          - config.materialized:incremental
+        select:
+          - state:modified+
+    generate_docs: true
+    settings:
+      threads: 7
+    timeout: 25627 seconds
+
+  - name: Generate Seeds Full-Refresh
+    description: 'Rebuilds all seed tables (e.g. reference_data)'
+    execution_steps:
+      - command: seed
+        full_refresh: true
+    generate_docs: true
+    timeout: 30 minutes
+
+  - name: Generate Seeds
+    description: 'Updates all seed tables (e.g. reference_data)'
+    execution_steps:
+      - command: seed
+    generate_docs: true
+    timeout: 30 minutes
+
+  - name: Generate docs
+    description: ''
+    execution_steps:
+      - command: docs
+        object: generate
+    generate_docs: true
+    job_type: scheduled
+    timeout: 1 hours
+    triggers:
+      schedule: true
+    schedule:
+      cron: "0 */4 * * 0,1,2,3,4,5,6"
+      run_on_days:
+        - sunday
+        - monday
+        - tuesday
+        - wednesday
+        - thursday
+        - friday
+        - saturday
+      run_each: 4 hours

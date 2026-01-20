@@ -1,0 +1,35 @@
+---
+jobs:
+  - name: reprocess_profile_linkage_mrrts
+    description: 'Reprocesses linkage of profiles to companies and offices'
+    execution_steps:
+      - args:
+          pcl_input_table_override: wh_microservices.pcl_mrrt
+          persist_intermediate_tables: 'False'
+        command: runop
+        object: reprocess_pcl_mrrt
+      - args:
+          persist_intermediate_tables: 'False'
+          pol_input_table_override: wh_microservices.pol_mrrt
+        command: runop
+        object: reprocess_pol_mrrt
+    timeout: 2 hours
+
+  - name: reprocess_assembled_profiles_corpo_linkage
+    description: Reprocess Experiences Linkage for Assembled Profiles
+    execution_steps:
+      - command: runop
+        object: reprocess_assembled_profiles_corpo_linkage
+        args:
+          profile_assembled_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          profile_all_processed_relation: "%database_name%.reprocessing.int_all_profile_sources_with_job_details__reprocessed"
+          channel_type: partner
+          assembled_data_expression: data
+          assembled_sources_expression: '"null"'
+          assembler_succeeded_expression: true
+          rep_id_expression: id
+          to_reassemble_table_name: "%database_name%.WORKSPACE.PROFILE_ASSEMBLED_CORPO_LINKAGE__2023_10_30T00_18_07__REPROCESSED_PARTNER__TO_REASSEMBLE"
+        vars:
+          partner_contact_feed_ids:
+            - ["'adco'"]
+    timeout: 20 hours

@@ -1,0 +1,43 @@
+---
+jobs:
+  - name: rtkc_fill_corpo_pit
+    description: 'Fills the PIT table for RTKC with records to be processed'
+    execution_steps:
+      - args:
+          data_column: '"*"'
+          pit_table: "%database_name%.rtkc.rtkc_corpo_pit"
+          source_table: "%datalake_name%.rtkc.rhetorik_companies_curated"
+        command: runop
+        object: start_feed_processing
+    timeout: 1 hours
+
+  - name: rtkc_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:rtkc_dc_microservices_input
+    timeout: 1 hours
+
+  - name: rtkc_process_corpo
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - tag:rtkc_pit_processed_step
+      - command: build
+        select:
+          - int_rtkc_corpo_pit__processed+
+    timeout: 4 hours
+
+  - name: rtkc_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.rtkc.rtkc_company_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.rtkc.rtkc_company__processed"
+          pit_rejected_view: "%database_name%.rtkc.stg_rtkc_corpo_pit__rejected"
+    timeout: 1 hours

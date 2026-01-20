@@ -1,0 +1,16 @@
+---
+jobs:
+  - name: remove_non_compliant_contacts
+    description: remove non complaint contacts
+    execution_steps:
+      - command: build
+        select:
+          - stg_rhetorik_all_time_gdpr_suppression
+          - stg_data_ops_all_time_email_opt_outs
+          - compliance_email_opt_outs
+          - compliance_profile_to_remove
+      - command: runop
+        object: insert_non_compliant_contacts_into_suppression_list
+      - command: runop
+        object: remove_non_compliant_contacts_in_all_dataset
+    timeout: 20 hours

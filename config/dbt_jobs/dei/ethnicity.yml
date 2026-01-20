@@ -1,0 +1,45 @@
+---
+jobs:
+  - name: backup_current_dei_ethnicity_published
+    description: Backups the currently published ethnicity DEI data
+    execution_steps:
+      - command: runop
+        object: do_table_backup
+        args:
+          backup_table: "%database_name%.dei.dei_profile_ethnicity_aggregation__published"
+          source_table: "%database_name%.dei.dei_profile_ethnicity_aggregation__published"
+    timeout: 1 hours
+
+  - name: generate_dei_ethnicity_input
+    description: Generates the input for DEI ethnicity
+    execution_steps:
+      - command: build
+        select:
+          - +int_dei_profile_ethnicity_aggregation_input_state
+    timeout: 4 hours
+
+  - name: generate_dei_ethnicity_results
+    description: This dbt job is used to processing dei profile ethnicity results partner
+    execution_steps:
+      - command: build
+        select:
+          - +dei_profile_ethnicity_aggregation__pre_published
+    timeout: 14398 seconds
+
+  - name: publish_dei_ethnicity
+    description: Publishes the newly processed ethnicity DEI data
+    execution_steps:
+      - command: runop
+        object: do_table_clone
+        args:
+          clone_table: "%database_name%.dei.dei_profile_ethnicity_aggregation__published"
+          source_table: "%database_name%.dei.dei_profile_ethnicity_aggregation__pre_published"
+    timeout: 30 minutes
+
+  - name: build_dei_ethnicity_index
+    description: Builds the required model to be used by the index
+    execution_steps:
+      - command: build
+        select:
+          - dei_profile_ethnicity_aggregation__index
+    timeout: 1 hours

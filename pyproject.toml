@@ -1,0 +1,27 @@
+[tool.pylint.master]
+init-hook = "import sys; sys.path.insert(0, 'src/airflow/dags')"
+jobs = 0
+recursive = true
+
+[tool.pylint.format]
+max-line-length = 150
+
+[tool.mypy]
+warn_unused_ignores = true
+namespace_packages = true
+
+[tool.pytest.ini_options]
+minversion = "7.0"
+python_files = "test_*.py"
+testpaths = [
+    "tests"
+]
+pythonpath = "src/airflow/dags"
+
+[tool.yamlfix]
+line_length = 120
+none_representation = "null"
+whitelines = 1
+section_whitelines = 1
+sequence_style = "block_style"
+preserve_quotes = true

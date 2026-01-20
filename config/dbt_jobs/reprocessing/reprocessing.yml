@@ -1,0 +1,24 @@
+---
+jobs:
+  - dbt_version: null
+    description: ''
+    execution_steps:
+      - args:
+          of_entity: comp
+          sources_to_ignore:
+            - rcfr
+            - rtkc
+        command: runop
+        object: reprocess_from_raw_id
+    generate_docs: false
+    job_type: other
+    name: Reprocess Records By RawId -- Company
+    run_generate_sources: false
+    settings:
+      target_name: prod
+      threads: 4
+    state: 1
+    timeout: 0 seconds
+    triggers:
+      github_webhook: false
+      schedule: false

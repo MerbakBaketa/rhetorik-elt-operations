@@ -1,0 +1,9 @@
+---
+jobs:
+  - name: do_nothing
+    description: 'Does nothing, placeholder for DAGS'
+    execution_steps:
+      - command: build
+        select:
+          - do_nothing
+    timeout: 1 hours

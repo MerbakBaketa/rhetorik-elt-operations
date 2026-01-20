@@ -1,0 +1,37 @@
+---
+jobs:
+  - name: backup_current_profile_published_partner
+    description: This dbt job is used to backup current profile published partner
+    execution_steps:
+      - command: runop
+        object: do_table_backup
+        args:
+          backup_table: "%database_name%.leadneuron.ln_profile__published_partner"
+          source_table: "%database_name%.leadneuron.ln_profile__published_partner"
+    timeout: 5 minutes
+
+  - name: publish_profile_partner
+    description: This dbt job is used to clone temporary profile published partner to profile published partner
+    execution_steps:
+      - command: runop
+        object: do_table_clone
+        args:
+          clone_table: "%database_name%.leadneuron.ln_profile__published_partner"
+          source_table: "%database_name%.leadneuron.ln_profile__pre_published_partner"
+    timeout: 5 minutes
+
+  - name: publish_profile_partner_demo
+    description: This dbt job is used to execute ln_profile__published_partner_demo
+    execution_steps:
+      - command: build
+        select:
+          - ln_profile__published_partner_demo
+    timeout: 1 hours
+
+  - name: publish_profile_others_tables_partner
+    description: This dbt job is used to build profile partner published
+    execution_steps:
+      - command: build
+        select:
+          - tag:orchestration-profile-published-partner
+    timeout: 15 hours

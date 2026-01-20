@@ -1,0 +1,16 @@
+---
+jobs:
+  - name: insert_new_mapping_alias_id_to_reference_table
+    description: This dbt job insert the new company mapping in a reference table
+    execution_steps:
+      - command: build
+        select:
+          - int_sources_all_company_mapping_alias_id__processed
+      - command: build
+        select:
+          - int_sources_all_company_mapping_alias_id__enhanced
+      - command: runop
+        object: populate_company_mapping_enhancement_name_url
+        args:
+          company_mapping_relation: "%database_name%.sources.int_sources_all_company_mapping_alias_id__enhanced"
+    timeout: 5 hours

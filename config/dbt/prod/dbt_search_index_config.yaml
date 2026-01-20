@@ -1,0 +1,23 @@
+sources:
+  search_index_dashboard:
+    models:
+      experience_integrated:
+        select:
+          - int_search_dashboard_experiences__integrated
+      corpo_integrated:
+        select:
+          - int_search_dashboard_companies__integrated
+          - int_search_dashboard_offices__integrated
+      corpo_link_selected:
+        select:
+          - int_search_dashboard_profile_link_company__selected
+          - int_search_dashboard_profile_link_office__selected
+      profile_corpo_link:
+        select:
+          - int_search_dashboard_profile_corpo_link
+      profile_corpo_unlink:
+        select:
+          - int_search_dashboard_profile_corpo_unlink
+      search_dashboard:
+        select:
+          - search_dashboard__index

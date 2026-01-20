@@ -1,0 +1,55 @@
+---
+jobs:
+  - name: ln_detected_techno_fill_pit
+    description: 'Fills the Assembly PIT for Detected Techno entity with records to be assembled'
+    execution_steps:
+      - command: runop
+        object: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: "%database_name%.leadneuron.ln_detected_techno_pit"
+          processed_sources:
+            - hg.hg_detected_techno_pit__processed
+            - rampedup.rampedup_detected_techno_pit__processed
+    timeout: 30 minutes
+
+  - name: ln_detected_techno_assemble_partner
+    description: 'Assembles the Detected Techno records from multiple sources'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_detected_techno__assembled_partner+
+    timeout: 30 minutes
+
+  - name: ln_detected_techno_merge_assembled_partner
+    description: 'Merges the assembled Detected Techno records to all-time assembled'
+    execution_steps:
+      - command: runop
+        object: merge_assembled_records
+        args:
+          all_time_assembled_table: "ln_detected_techno__assembled_partner"
+          pit_assembled_table: "ln_detected_techno_pit__assembled_partner"
+      - command: build
+        select:
+          - int_latest_detected_techno__assembled_by_domain_partner
+    timeout: 15 minutes
+
+  - name: ln_detected_techno_assemble_standard
+    description: 'Assembles the Detected Techno records from multiple sources'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_detected_techno__assembled_standard+
+    timeout: 1 hours
+
+  - name: ln_detected_techno_merge_assembled_standard
+    description: 'Merges the assembled Detected Techno records to all-time assembled'
+    execution_steps:
+      - command: runop
+        object: merge_assembled_records
+        args:
+          all_time_assembled_table: "ln_detected_techno__assembled_standard"
+          pit_assembled_table: "ln_detected_techno_pit__assembled_standard"
+      - command: build
+        select:
+          - int_latest_detected_techno__assembled_by_domain_standard
+    timeout: 15 minutes

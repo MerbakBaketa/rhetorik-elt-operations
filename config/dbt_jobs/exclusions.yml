@@ -1,0 +1,5 @@
+---
+# Jobs to exclude from dbt-sync script by name. The strings
+# must fit in re.match()
+names:
+  - "^[Mm]anual"

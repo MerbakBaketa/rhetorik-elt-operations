@@ -1,0 +1,132 @@
+---
+jobs:
+  - name: ln_profile_fill_pit
+    description: 'Fills the Assembly PIT for Profile entity with records to be assembled'
+    execution_steps:
+      - command: runop
+        object: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: "%database_name%.leadneuron.ln_profile_pit"
+          processed_sources:
+            - adapt.adapt_profiles_pit__processed
+            - brightdata.brightdata_xing_profiles_pit__processed
+            - netfinder.netfinder_profile_pit__processed
+            - oscar.oscar_profile_pit__processed
+            - prog.prog_profile_pit__processed
+            - rampedup.rampedup_profile_pit__processed
+            - signalhire.signalhire_linkedin_profiles_pit__processed
+    timeout: 2 hours
+
+  - name: ln_profile_process_rep_ids
+    description: 'Assigns REP IDs to Profile records'
+    execution_steps:
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_profiles__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_profile_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_profile_rep_id"
+      - command: run-operation
+        object: process_profile_rep_ids
+      - command: runop
+        object: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: "%database_name%.sources.int_sources_all_profiles__processed"
+          assembler_pit_table: "%database_name%.leadneuron.ln_profile_pit"
+          reference_rep_id: "%database_name%.leadneuron.ln_profile_rep_id"
+    timeout: 8 hours
+
+  - name: ln_profile_assemble_partner
+    description: 'Assembles the Profile records from multiple sources'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_profile_pit__selected_partner
+      - command: build
+        select:
+          - int_ln_profile__assembled_partner
+    timeout: 20 hours
+
+  - name: post_assembled_profile_partner
+    description: 'Executes the post-assembly on Profile Partner'
+    execution_steps:
+      - command: build
+        select:
+          - int_profile_linkage_resume__assembled
+          - int_profile_linkage_contact__assembled
+          - int_profile_experiences__merged
+          - ln_profile_pit__assembled_partner
+          - ln_profile_last_seen_date__partner
+    timeout: 24 hours
+
+  - name: ln_merge_assembled_profiles
+    description: 'Merges the assembled Profile records to all-time assembled'
+    execution_steps:
+      - command: runop
+        object: insert_last_profile_reprocessed_dt
+      - command: runop
+        object: merge_assembled_profiles
+        args:
+          assembled_table: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          pit_assembled_table: "%database_name%.leadneuron.ln_profile_pit__assembled_partner"
+          source_field: assembly_sources
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_profile_rep_id"
+      - command: runop
+        object: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: "%database_name%.leadneuron.ln_profile__pre_published_partner"
+          rep_id_relation: "%database_name%.leadneuron.ln_profile_rep_id"
+      - command: build
+        select:
+          - compliance_email_notification
+          - compliance_profile_to_notify
+          - tag:orchestration-ln-profile-pre-quarantined
+      - command: runop
+        object: remove_notified_contact_from_quarantine
+        args:
+          assembled_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          quarantined_profile_relation: "%database_name%.leadneuron.ln_profile__quarantined_partner"
+          channel_expression: partner
+      - command: runop
+        object: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          unchanged_relation: "%database_name%.leadneuron.ln_profile_last_seen_date__partner"
+          key_type_expression: prof
+          id_expression: id
+          warehouse_expression: DBT_PROFILE_LEADNEURON_PARTNER_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "%database_name%.leadneuron.tracker_temporary_table"
+      - command: build
+        select:
+          - compliance_email_notification
+          - compliance_profile_to_unnotify
+          - tag:orchestration-profile-pre-published-partner
+          - int_contact_from_profile__flattened
+          - ln_contact__pre_published
+      - command: runop
+        object: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: "%database_name%.leadneuron.ln_profile__pre_published_partner"
+          unchanged_relation: "%database_name%.leadneuron.ln_profile_last_seen_date__partner"
+          key_type_expression: prof
+          id_expression: id
+          warehouse_expression: DBT_PROFILE_LEADNEURON_PARTNER_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "%database_name%.leadneuron.tracker_temporary_table"
+      - command: runop
+        object: remove_unnotified_contact_from_pre_published
+        args:
+          pre_published_relation: "%database_name%.leadneuron.ln_profile__pre_published_partner"
+          channel_expression: partner
+      - command: build
+        select:
+          - int_ln_profile_counts_per_company_partner
+          - int_ln_profile_counts_per_office_partner
+    timeout: 24 hours

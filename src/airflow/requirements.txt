@@ -1,0 +1,14 @@
+--constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.10.3/constraints-3.11.txt"
+apache-airflow-providers-ssh
+apache-airflow-providers-snowflake
+apache-airflow-providers-mysql
+apache-airflow-providers-amazon
+apache-airflow-providers-sftp
+apache-airflow-providers-dbt-cloud
+apache-airflow-providers-elasticsearch
+apache-airflow-providers-mongo
+pysftp==0.2.9
+jsonschema==4.23.0
+paramiko
+dacite==1.8.1
+astronomer-cosmos>=1.10.0

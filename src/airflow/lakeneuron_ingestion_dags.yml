@@ -1,0 +1,568 @@
+---
+- dag_id: ln_ingest_adapt
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: ADAPT
+    feed_name: CONTACTS
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: ADAPT
+    snowflake_last_batch_stats_view: MONITORING.ADAPT_LATEST_CONTACTS_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS ADAPT.CONTACTS( data variant, id varchar, content_hash varchar,
+      batch_name varchar, batch_date DATE, added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO ADAPT.CONTACTS( data, id, content_hash, batch_name, batch_date, added_dt ) FROM (
+      SELECT $1 as data, 'prof-adco-' || data:"Adapt Contact Id"::varchar as id, MD5(object_delete(data, 'Last Updated Date'
+      )::varchar) as content_hash, split_part(split_part(metadata$filename, '/', 2), '.', 1) as batch_name, to_date(to_timestamp(split_part(batch_name,
+      '_', 1),'YYYY-MM-DD"T"HH24:MI:SS')) as batch_date, current_timestamp() as added_dt FROM @WORKSPACE.s3_datalake/adapt
+      ) file_format = (type = json, compression = gzip)
+- dag_id: ln_ingest_adapt_interim_feed
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: ADAPT
+    feed_name: INTERIM_FEED
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: ADAPT
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS ADAPT.INTERIM_FEED( data variant, id varchar, content_hash
+      varchar, batch_name varchar, batch_date DATE, added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO ADAPT.INTERIM_FEED( data, id, content_hash, batch_name, batch_date, added_dt ) FROM
+      ( SELECT $1 as data, 'prof-adco-' || MD5(COALESCE(data:"Email"::varchar, data:work_email::varchar, data:"LinkedIn"::varchar,
+      data:linkedin_profile_url::varchar)) as id, MD5($1) as content_hash, split_part(split_part(metadata$filename, '/',
+      3), '.', 1) as batch_name, to_date(to_timestamp(split_part(batch_name, '_', 1),'YYYY-MM-DD"T"HH24:MI:SS')) as batch_date,
+      current_timestamp() as added_dt FROM @WORKSPACE.s3_datalake/contacts_adapt_interim_feed ) file_format = (type = json, compression = gzip)
+- dag_id: ln_ingest_brightdata_xing
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: BRIGHTDATA
+    feed_name: XING_PROFILES
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: BRIGHTDATA
+    snowflake_last_batch_stats_view: MONITORING.BRIGHTDATA_LATEST_XING_PROFILES_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS BRIGHTDATA.XING_PROFILES( data variant, id varchar, content_hash
+      varchar, batch_name varchar, batch_date DATE, added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO BRIGHTDATA.XING_PROFILES( data, id, content_hash, batch_name, batch_date, added_dt
+      ) FROM ( SELECT $1 as data, 'prof-bdxp-' || MD5($1:account_id::varchar) as id, md5(object_delete(data, 'timestamp'
+      )::varchar) as content_hash, split_part(split_part(metadata$filename, '/', 2), '.', 1) as batch_name, current_date()
+      as batch_date, current_timestamp() as added_dt FROM @WORKSPACE.S3_DATALAKE/brightdata ) file_format = (type = json)
+- dag_id: ln_ingest_hg_location_feed
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: HG
+    feed_name: LOCATION_FEED
+    schedule: "@monthly"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: HG
+    snowflake_last_batch_stats_view: MONITORING.HG_LATEST_LOCATION_FEED_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS HG.LOCATION_FEED( url varchar, company varchar, install_country
+      varchar, vendor varchar, product varchar, date_first_verified varchar, date_last_verified varchar, intensity varchar,
+      category_parent varchar, category varchar, attributes varchar, revenue varchar, employees varchar, top_level_industry
+      varchar, sub_level_industry varchar, hq_address varchar, hq_city varchar, hq_state varchar, hq_zip varchar, hq_country
+      varchar, hq_phone varchar, product_id varchar, vendor_id varchar, vendor_url varchar, category_parent_id varchar,
+      category_id varchar, id varchar, content_hash varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9)
+      )
+    snowflake_load_command: COPY INTO HG.LOCATION_FEED( url, company, install_city, install_state, install_country, vendor,
+      product, date_first_verified, date_last_verified, intensity, category_parent, category, attributes, revenue, employees,
+      top_level_industry, sub_level_industry, hq_address, hq_city, hq_state, hq_zip, hq_country, hq_phone, product_id, vendor_id,
+      vendor_url, category_parent_id, category_id, batch_name, batch_date, added_dt, id, content_hash ) FROM ( SELECT $1::varchar
+      as url, $2::varchar as company, $3::varchar as install_city, $4::varchar as install_state, $5::varchar as install_country,
+      $6::varchar as vendor, $7::varchar as product, $8::varchar as date_first_verified, $9::varchar as date_last_verified,
+      $10::varchar as intensity, $11::varchar as category_parent, $12::varchar as category, $13::varchar as attributes,
+      $14::varchar as revenue, $15::varchar as employees, $16::varchar as top_level_industry, $17::varchar as sub_level_industry,
+      $18::varchar as hq_address, $19::varchar as hq_city, $20::varchar as hq_state, $21::varchar as hq_zip, $22::varchar
+      as hq_country, $23::varchar as hq_phone, $24::varchar as product_id, $25::varchar as vendor_id, $26::varchar as vendor_url,
+      $27::varchar as category_parent_id, $28::varchar as category_id, split_part(split_part(metadata$filename, '.', 1),
+      '/', 2)::varchar as batch_name, to_date(regexp_substr(metadata$filename, 'Rhetorik_Location_([0-9-]+)[.]csv', 1, 1,
+      'c', 1)) as batch_date, current_timestamp() as added_dt, 'offi-hglf-' || md5(coalesce(url, '') || coalesce(company,
+      '') || coalesce(product_id, product, '') || coalesce(install_city, '') || coalesce(install_state, '') || coalesce(install_country,
+      '')) as id, md5( coalesce(url, '') || coalesce(company, '') || coalesce(install_city, '') || coalesce(install_state,
+      '') || coalesce(install_country, '') || coalesce(vendor, '') || coalesce(product, '') || coalesce(date_first_verified,
+      '') || coalesce(date_last_verified, '') || coalesce(intensity, '') || coalesce(category_parent, '') || coalesce(category,
+      '') || coalesce(attributes, '') || coalesce(revenue, '') || coalesce(employees, '') || coalesce(top_level_industry,
+      '') || coalesce(sub_level_industry, '') || coalesce(hq_address, '') || coalesce(hq_city, '') || coalesce(hq_state,
+      '') || coalesce(hq_zip, '') || coalesce(hq_country, '') || coalesce(hq_phone, '') || coalesce(product_id, '') || coalesce(vendor_id,
+      '') || coalesce(vendor_url, '') || coalesce(category_parent_id, '') || coalesce(category_id, '') ) FROM @WORKSPACE.s3_hg_feed/Rhetorik_Location
+      ) file_format = (type = csv, skip_header=1, field_optionally_enclosed_by='"', trim_space=true)
+- dag_id: ln_ingest_hg_company_feed
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: HG
+    feed_name: COMPANY_FEED
+    schedule: "@monthly"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: HG
+    snowflake_last_batch_stats_view: MONITORING.HG_LATEST_COMPANY_FEED_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS HG.COMPANY_FEED( url varchar, company varchar, install_country
+      varchar, vendor varchar, product varchar, date_first_verified varchar, date_last_verified varchar, intensity varchar,
+      category_parent varchar, category varchar, attributes varchar, revenue varchar, employees varchar, top_level_industry
+      varchar, sub_level_industry varchar, hq_address varchar, hq_city varchar, hq_state varchar, hq_zip varchar, hq_country
+      varchar, hq_phone varchar, product_id varchar, vendor_id varchar, vendor_url varchar, category_parent_id varchar,
+      category_id varchar, id varchar, content_hash varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9)
+      )
+    snowflake_load_command: COPY INTO HG.COMPANY_FEED( url, company, install_country, vendor, product, date_first_verified,
+      date_last_verified, intensity, category_parent, category, attributes, revenue, employees, top_level_industry, sub_level_industry,
+      hq_address, hq_city, hq_state, hq_zip, hq_country, hq_phone, product_id, vendor_id, vendor_url, category_parent_id,
+      category_id, batch_name, batch_date, added_dt, id, content_hash ) FROM ( SELECT $1::varchar as url, $2::varchar as
+      company, $3::varchar as install_country, $4::varchar as vendor, $5::varchar as product, $6::varchar as date_first_verified,
+      $7::varchar as date_last_verified, $8::varchar as intensity, $9::varchar as category_parent, $10::varchar as category,
+      $11::varchar as attributes, $12::varchar as revenue, $13::varchar as employees, $14::varchar as top_level_industry,
+      $15::varchar as sub_level_industry, $16::varchar as hq_address, $17::varchar as hq_city, $18::varchar as hq_state,
+      $19::varchar as hq_zip, $20::varchar as hq_country, $21::varchar as hq_phone, $22::varchar as product_id, $23::varchar
+      as vendor_id, $24::varchar as vendor_url, $25::varchar as category_parent_id, $26::varchar as category_id, split_part(split_part(metadata$filename,
+      '.', 1), '/', 2)::varchar as batch_name, to_date(regexp_substr(batch_name, 'Rhetorik_([0-9-]+)', 1, 1, 'c', 1), 'YYYY-MM-DD')
+      as batch_date, current_timestamp() as added_dt, 'comp-hgcf-' || md5( coalesce(url, '') || coalesce(company, '') ||
+      coalesce(product_id, product, '') || coalesce(install_country, '') ) as id, md5( coalesce(url, '') || coalesce(company,
+      '') || coalesce(install_country, '') || coalesce(vendor, '') || coalesce(product, '') || coalesce(date_first_verified,
+      '') || coalesce(date_last_verified, '') || coalesce(intensity, '') || coalesce(category_parent, '') || coalesce(category,
+      '') || coalesce(attributes, '') || coalesce(revenue, '') || coalesce(employees, '') || coalesce(top_level_industry,
+      '') || coalesce(sub_level_industry, '') || coalesce(hq_address, '') || coalesce(hq_city, '') || coalesce(hq_state,
+      '') || coalesce(hq_zip, '') || coalesce(hq_country, '') || coalesce(hq_phone, '') || coalesce(product_id, '') || coalesce(vendor_id,
+      '') || coalesce(vendor_url, '') || coalesce(category_parent_id, '') || coalesce(category_id, '') ) as content_hash
+      FROM @WORKSPACE.s3_hg_feed/Rhetorik_ ) file_format = (type = csv, skip_header=1, field_optionally_enclosed_by='"',
+      trim_space=true) pattern = '.*Rhetorik_[0-9]*-.*';
+- dag_id: ln_ingest_infobel_raw_world_extract
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: INFOBEL
+    feed_name: RAW_WORLD_EXTRACT
+    expand_zip: true
+    ftp_conn_id: sftp_default
+    ftp_folder: infobel
+    s3_folder: infobel
+    schedule: "0 0 26 * *"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: INFOBEL
+    snowflake_last_batch_stats_view: MONITORING.INFOBEL_LATEST_RAW_WORLD_EXTRACT_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS INFOBEL.RAW_WORLD_EXTRACT( UniqueID string, UniversalPublicationId
+      string, BusFlag string, CompanyName string, TradeName string, DirectoryName string, Address1 string, Address2 string,
+      AddressStreet string, AddressHouseNumber string, PostCode string, City string, Province string, Country string, Language
+      string, Phone string, Fax string, Mobile string, Website string, WebsiteStatusFlag string, Email string, NationalID
+      string, InfobelCode01 string, InfobelCode02 string, InfobelCode03 string, InfobelCode04 string, InfobelCode05 string,
+      InfobelCode06 string, InfobelCode07 string, InfobelCode08 string, InfobelCode09 string, InfobelCode10 string, LocalCodeType
+      string, LocalCode01 string, LocalCode02 string, LocalCode03 string, LocalCode04 string, LocalCode05 string, LocalCode06
+      string, LocalCode07 string, LocalCode08 string, LocalCode09 string, LocalCode10 string, LocalCode11 string, LocalCode12
+      string, LocalCode13 string, LocalCode14 string, LocalCode15 string, InternationalCodeType string, InternationalCode01
+      string, InternationalCode02 string, InternationalCode03 string, InternationalCode04 string, InternationalCode05 string,
+      InternationalCode06 string, StdRegionCode string, StdRegionName string, StdProvinceCode string, StdProvinceName string,
+      StdCityCode string, StdCityName string, StdLocalityCode string, StdLocalityName string, StdStreetCode string, StdStreetSegmentID
+      string, StdStreetPostCode string, StdStreetName string, AltStdRegionCode string, AltStdRegionName string, AltStdProvinceCode
+      string, AltStdProvinceName string, AltStdCityCode string, AltStdCityName string, AltStdLocalityCode string, AltStdLocalityName
+      string, AltStdStreetCode string, AltStdStreetName string, AltCompanyName string, AltTradeName string, AltDirectoryName
+      string, AltLanguage string, MailingAddress string, MailingCityName string, MailingCountyName string, MailingStateProvinceName
+      string, MailingContryName string, MailingCityCode string, MailingCountyCode string, MailingStateProvinceCode string,
+      MailingStateProvinceAbbreviation string, MailingCountryCode string, MailingPostalCode string, MailingRegionContinentCode
+      string, NationalIdentificationNumber string, NationalIdentificationTypeCode string, NationalIdentificationTypeCodeDesc
+      string, CountryAccessCode string, SourcePhone string, SourceFax string, SourceMobile string, CEOName string, CEOTitle
+      string, LineOfBusiness string, PrimaryLocalActivityCode string, LocalActivityTypeCode string, YearStarted string,
+      SalesVolume string, SalesVolumeReliabilityCode string, SalesVolumeDollars string, EmployeesHere string, EmployeesTotal
+      string, PrincipalsIncludedIndicator string, StatusCode string, LegalStatusCode string, SubsidiaryIndicator string,
+      FullReportDate string, OOB string, MarketabilityIndicator string, LastUpdate string, WebEmail string, WebSocialLinks
+      string, batch_name string, batch_date date, added_dt TIMESTAMP_LTZ, id string, content_hash string )
+    snowflake_load_command: COPY INTO INFOBEL.RAW_WORLD_EXTRACT( UniqueID, UniversalPublicationId, BusFlag, CompanyName,
+      TradeName, DirectoryName, Address1, Address2, AddressStreet, AddressHouseNumber, PostCode, City, Province, Country,
+      Language, Phone, Fax, Mobile, Website, WebsiteStatusFlag, Email, NationalID, InfobelCode01, InfobelCode02, InfobelCode03,
+      InfobelCode04, InfobelCode05, InfobelCode06, InfobelCode07, InfobelCode08, InfobelCode09, InfobelCode10, LocalCodeType,
+      LocalCode01, LocalCode02, LocalCode03, LocalCode04, LocalCode05, LocalCode06, LocalCode07, LocalCode08, LocalCode09,
+      LocalCode10, LocalCode11, LocalCode12, LocalCode13, LocalCode14, LocalCode15, InternationalCodeType, InternationalCode01,
+      InternationalCode02, InternationalCode03, InternationalCode04, InternationalCode05, InternationalCode06, StdRegionCode,
+      StdRegionName, StdProvinceCode, StdProvinceName, StdCityCode, StdCityName, StdLocalityCode, StdLocalityName, StdStreetCode,
+      StdStreetSegmentID, StdStreetPostCode, StdStreetName, AltStdRegionCode, AltStdRegionName, AltStdProvinceCode, AltStdProvinceName,
+      AltStdCityCode, AltStdCityName, AltStdLocalityCode, AltStdLocalityName, AltStdStreetCode, AltStdStreetName, AltCompanyName,
+      AltTradeName, AltDirectoryName, AltLanguage, MailingAddress, MailingCityName, MailingCountyName, MailingStateProvinceName,
+      MailingContryName, MailingCityCode, MailingCountyCode, MailingStateProvinceCode, MailingStateProvinceAbbreviation,
+      MailingCountryCode, MailingPostalCode, MailingRegionContinentCode, NationalIdentificationNumber, NationalIdentificationTypeCode,
+      NationalIdentificationTypeCodeDesc, CountryAccessCode, SourcePhone, SourceFax, SourceMobile, CEOName, CEOTitle, LineOfBusiness,
+      PrimaryLocalActivityCode, LocalActivityTypeCode, YearStarted, SalesVolume, SalesVolumeReliabilityCode, SalesVolumeDollars,
+      EmployeesHere, EmployeesTotal, PrincipalsIncludedIndicator, StatusCode, LegalStatusCode, SubsidiaryIndicator, FullReportDate,
+      OOB, MarketabilityIndicator, LastUpdate, WebEmail, WebSocialLinks, batch_name, batch_date, added_dt, id, content_hash
+      ) FROM ( SELECT $1::string as UniqueID, $2::string as UniversalPublicationId, $3::string as BusFlag, $4::string as
+      CompanyName, $5::string as TradeName, $6::string as DirectoryName, $7::string as Address1, $8::string as Address2,
+      $9::string as AddressStreet, $10::string as AddressHouseNumber, $11::string as PostCode, $12::string as City, $13::string
+      as Province, $14::string as Country, $15::string as Language, $16::string as Phone, $17::string as Fax, $18::string
+      as Mobile, $19::string as Website, $20::string as WebsiteStatusFlag, $21::string as Email, $22::string as NationalID,
+      $23::string as InfobelCode01, $24::string as InfobelCode02, $25::string as InfobelCode03, $26::string as InfobelCode04,
+      $27::string as InfobelCode05, $28::string as InfobelCode06, $29::string as InfobelCode07, $30::string as InfobelCode08,
+      $31::string as InfobelCode09, $32::string as InfobelCode10, $33::string as LocalCodeType, $34::string as LocalCode01,
+      $35::string as LocalCode02, $36::string as LocalCode03, $37::string as LocalCode04, $38::string as LocalCode05, $39::string
+      as LocalCode06, $40::string as LocalCode07, $41::string as LocalCode08, $42::string as LocalCode09, $43::string as
+      LocalCode10, $44::string as LocalCode11, $45::string as LocalCode12, $46::string as LocalCode13, $47::string as LocalCode14,
+      $48::string as LocalCode15, $49::string as InternationalCodeType, $50::string as InternationalCode01, $51::string
+      as InternationalCode02, $52::string as InternationalCode03, $53::string as InternationalCode04, $54::string as InternationalCode05,
+      $55::string as InternationalCode06, $56::string as StdRegionCode, $57::string as StdRegionName, $58::string as StdProvinceCode,
+      $59::string as StdProvinceName, $60::string as StdCityCode, $61::string as StdCityName, $62::string as StdLocalityCode,
+      $63::string as StdLocalityName, $64::string as StdStreetCode, $65::string as StdStreetSegmentID, $66::string as StdStreetPostCode,
+      $67::string as StdStreetName, $68::string as AltStdRegionCode, $69::string as AltStdRegionName, $70::string as AltStdProvinceCode,
+      $71::string as AltStdProvinceName, $72::string as AltStdCityCode, $73::string as AltStdCityName, $74::string as AltStdLocalityCode,
+      $75::string as AltStdLocalityName, $76::string as AltStdStreetCode, $77::string as AltStdStreetName, $78::string as
+      AltCompanyName, $79::string as AltTradeName, $80::string as AltDirectoryName, $81::string as AltLanguage, $82::string
+      as MailingAddress, $83::string as MailingCityName, $84::string as MailingCountyName, $85::string as MailingStateProvinceName,
+      $86::string as MailingContryName, $87::string as MailingCityCode, $88::string as MailingCountyCode, $89::string as
+      MailingStateProvinceCode, $90::string as MailingStateProvinceAbbreviation, $91::string as MailingCountryCode, $92::string
+      as MailingPostalCode, $93::string as MailingRegionContinentCode, $94::string as NationalIdentificationNumber, $95::string
+      as NationalIdentificationTypeCode, $96::string as NationalIdentificationTypeCodeDesc, $97::string as CountryAccessCode,
+      $98::string as SourcePhone, $99::string as SourceFax, $100::string as SourceMobile, $101::string as CEOName, $102::string
+      as CEOTitle, $103::string as LineOfBusiness, $104::string as PrimaryLocalActivityCode, $105::string as LocalActivityTypeCode,
+      $106::string as YearStarted, $107::string as SalesVolume, $108::string as SalesVolumeReliabilityCode, $109::string
+      as SalesVolumeDollars, $110::string as EmployeesHere, $111::string as EmployeesTotal, $112::string as PrincipalsIncludedIndicator,
+      $113::string as StatusCode, $114::string as LegalStatusCode, $115::string as SubsidiaryIndicator, $116::string as
+      FullReportDate, $117::string as OOB, $118::string as MarketabilityIndicator, $119::string as LastUpdate, $120::string
+      as WebEmail, $121::string as WebSocialLinks, split_part(split_part(metadata$filename, '.', 1), '/', 2)::varchar as
+      batch_name, to_date(split_part(batch_name, '_', 4), 'YYYYMMDD') as batch_date, current_timestamp() as added_dt, 'comp-irwe-'
+      || md5(uniqueid) as id, md5( coalesce(uniqueid, '') || coalesce(universalpublicationid, '') || coalesce(busflag, '')
+      || coalesce(companyname, '') || coalesce(tradename, '') || coalesce(directoryname, '') || coalesce(address1, '') ||
+      coalesce(address2, '') || coalesce(addressstreet, '') || coalesce(addresshousenumber, '') || coalesce(postcode, '')
+      || coalesce(city, '') || coalesce(province, '') || coalesce(country, '') || coalesce(language, '') || coalesce(phone,
+      '') || coalesce(fax, '') || coalesce(mobile, '') || coalesce(website, '') || coalesce(websitestatusflag, '') || coalesce(email,
+      '') || coalesce(nationalid, '') || coalesce(infobelcode01, '') || coalesce(infobelcode02, '') || coalesce(infobelcode03,
+      '') || coalesce(infobelcode04, '') || coalesce(infobelcode05, '') || coalesce(infobelcode06, '') || coalesce(infobelcode07,
+      '') || coalesce(infobelcode08, '') || coalesce(infobelcode09, '') || coalesce(infobelcode10, '') || coalesce(localcodetype,
+      '') || coalesce(localcode01, '') || coalesce(localcode02, '') || coalesce(localcode03, '') || coalesce(localcode04,
+      '') || coalesce(localcode05, '') || coalesce(localcode06, '') || coalesce(localcode07, '') || coalesce(localcode08,
+      '') || coalesce(localcode09, '') || coalesce(localcode10, '') || coalesce(localcode11, '') || coalesce(localcode12,
+      '') || coalesce(localcode13, '') || coalesce(localcode14, '') || coalesce(localcode15, '') || coalesce(internationalcodetype,
+      '') || coalesce(internationalcode01, '') || coalesce(internationalcode02, '') || coalesce(internationalcode03, '')
+      || coalesce(internationalcode04, '') || coalesce(internationalcode05, '') || coalesce(internationalcode06, '') ||
+      coalesce(stdregioncode, '') || coalesce(stdregionname, '') || coalesce(stdprovincecode, '') || coalesce(stdprovincename,
+      '') || coalesce(stdcitycode, '') || coalesce(stdcityname, '') || coalesce(stdlocalitycode, '') || coalesce(stdlocalityname,
+      '') || coalesce(stdstreetcode, '') || coalesce(stdstreetsegmentid, '') || coalesce(stdstreetpostcode, '') || coalesce(stdstreetname,
+      '') || coalesce(altstdregioncode, '') || coalesce(altstdregionname, '') || coalesce(altstdprovincecode, '') || coalesce(altstdprovincename,
+      '') || coalesce(altstdcitycode, '') || coalesce(altstdcityname, '') || coalesce(altstdlocalitycode, '') || coalesce(altstdlocalityname,
+      '') || coalesce(altstdstreetcode, '') || coalesce(altstdstreetname, '') || coalesce(altcompanyname, '') || coalesce(alttradename,
+      '') || coalesce(altdirectoryname, '') || coalesce(altlanguage, '') || coalesce(mailingaddress, '') || coalesce(mailingcityname,
+      '') || coalesce(mailingcountyname, '') || coalesce(mailingstateprovincename, '') || coalesce(mailingcontryname, '')
+      || coalesce(mailingcitycode, '') || coalesce(mailingcountycode, '') || coalesce(mailingstateprovincecode, '') || coalesce(mailingstateprovinceabbreviation,
+      '') || coalesce(mailingcountrycode, '') || coalesce(mailingpostalcode, '') || coalesce(mailingregioncontinentcode,
+      '') || coalesce(nationalidentificationnumber, '') || coalesce(nationalidentificationtypecode, '') ||  coalesce(nationalidentificationtypecodedesc,
+      '') || coalesce(countryaccesscode, '') || coalesce(sourcephone, '') || coalesce(sourcefax, '') || coalesce(sourcemobile,
+      '') || coalesce(ceoname, '') || coalesce(ceotitle, '') || coalesce(lineofbusiness, '') || coalesce(primarylocalactivitycode,
+      '') || coalesce(localactivitytypecode, '') || coalesce(yearstarted, '') || coalesce(salesvolumereliabilitycode, '')
+      || coalesce(salesvolumedollars, '') || coalesce(employeeshere, '') || coalesce(employeestotal, '') || coalesce(principalsincludedindicator,
+      '') || coalesce(statuscode, '') || coalesce(legalstatuscode, '') || coalesce(subsidiaryindicator, '') || coalesce(fullreportdate,
+      '') || coalesce(oob, '') || coalesce(marketabilityindicator, '') || coalesce(webemail, '') || coalesce(websociallinks,
+      '') ) as content_hash FROM @WORKSPACE.s3_datalake/infobel/Rhetorik_World_Extract ) FILE_FORMAT = (type = csv, skip_header=1,
+      trim_space=true, field_delimiter='\t', compression='gzip')
+- dag_id: ln_ingest_rampedup_company
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: RAMPEDUP
+    feed_name: COMPANIES_FEED_RAW
+    schedule: "0 0 29 * *"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: RAMPEDUP
+    snowflake_last_batch_stats_view: MONITORING.RAMPEDUP_LATEST_COMPANIES_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS COMPANIES_FEED_RAW( company_data variant, id varchar, content_hash
+      varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO COMPANIES_FEED_RAW( company_data, id, content_hash, batch_name, batch_date, added_dt
+      ) FROM ( SELECT $1 as company_data, 'comp-rcfr-' || md5($1:company_ru_id::varchar) as id, md5($1) as content_hash,
+      split_part(metadata$filename, '/', 4)::varchar as batch_name, to_date(split_part(batch_name, '_', 4), 'YYYYMMDD')
+      as batch_date, current_timestamp() as added_dt FROM @WORKSPACE.s3_datalake/rampedup/companies/ ) file_format = (type
+      = json, compression = gzip)
+- dag_id: ln_ingest_rampedup_techno
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: RAMPEDUP
+    feed_name: TECHNO_FEED_RAW
+    schedule: "0 0 29 * *"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: RAMPEDUP
+    snowflake_last_batch_stats_view: MONITORING.RAMPEDUP_LATEST_TECHNOS_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS RAMPEDUP.TECHNO_FEED_RAW( techno_data variant, id varchar,
+      content_hash varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO RAMPEDUP.TECHNO_FEED_RAW( techno_data, id, content_hash, batch_name, batch_date, added_dt
+      ) FROM ( SELECT $1 as techno_data, 'inst-rtfr-' || md5($1:domain::varchar) as id, md5($1) as content_hash, split_part(metadata$filename,
+      '/', 4)::varchar as batch_name, to_date(split_part(metadata$filename, '_', 5), 'YYYYMMDD') as batch_date, current_timestamp()
+      as added_dt FROM @WORKSPACE.s3_datalake/rampedup/technologies ) file_format = (type = json, compression = gzip)
+- dag_id: ln_ingest_rampedup_contact
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: RAMPEDUP
+    feed_name: CONTACTS_FEED_RAW
+    schedule: "0 0 29 * *"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "monthly"
+    snowflake_schema: RAMPEDUP
+    snowflake_last_batch_stats_view: MONITORING.RAMPEDUP_LATEST_CONTACTS_STATS
+    snowflake_create_table_command: CREATE TABLE  IF NOT EXISTS RAMPEDUP.CONTACTS_FEED_RAW( contact_data variant, id varchar,
+      content_hash varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO CONTACTS_FEED_RAW( contact_data, id, content_hash, batch_name, batch_date, added_dt
+      ) FROM ( SELECT $1 as contact_data, 'prof-rpfr-' || md5($1:contact_ru_id::varchar) as id, md5(object_delete(contact_data,
+      'contact_last_updated' )::varchar) as content_hash, split_part(split_part(metadata$filename, '/', 2), '_', 3)::string
+      as batch_name, current_date() as batch_date, current_timestamp() as added_at FROM @WORKSPACE.s3_datalake/rampedup/contacts
+      ) file_format = (type = json, compression = gzip)
+- dag_id: ln_ingest_signalhire_linkedin_profiles
+  template: ingest_from_ftp_to_snowflake
+  attributes:
+    source_name: SIGNALHIRE
+    feed_name: LINKEDIN_PROFILES
+    expand_zip: true
+    ftp_conn_id: sftp_default
+    ftp_folder: signalhire
+    s3_folder: signalhire
+    s3_add_file_datetime_prefix: true
+    schedule: "@daily"
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "daily"
+    snowflake_schema: SIGNALHIRE
+    snowflake_last_batch_stats_view: MONITORING.SIGNALHIRE_LATEST_LINKEDIN_PROFILES_STATS
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS SIGNALHIRE.PROFILE_FEED( profile_data variant, id varchar,
+      content_hash varchar, batch_name varchar, batch_date TIMESTAMP_LTZ(9), added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO SIGNALHIRE.PROFILE_FEED( profile_data, id, content_hash, batch_name, batch_date, added_dt
+      ) FROM ( SELECT $1 as profile_data, 'prof-shli-' || md5($1:linkedInUrl::varchar) as id, MD5(OBJECT_DELETE($1, 'lastUpdateDt')::varchar)
+      as content_hash, split_part(split_part(metadata$filename, '/', 3), '.', 1) || '.jl' as batch_name, to_date(to_timestamp(split_part(batch_name,
+      '_', 1),'YYYY-MM-DD"T"HH24:MI:SS')) as batch_date, current_timestamp() as added_dt FROM @WORKSPACE.s3_datalake/signalhire
+      ) file_format = (type = json, compression = gzip) on_error = continue
+- dag_id: ln_ingest_greenwich
+  template: sync_snowflake_tables
+  attributes:
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+      - "weekly"
+    destination_schema: GREENWICH
+    table_mappings:
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_MASTER_PROD
+        destination_table: JOB_POSTING
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.JOB_POSTING( JOB_ID NUMBER(38,0), VERTICAL VARCHAR(160),
+          ROLE_PRIMARY VARCHAR(1020), COMPANY VARCHAR(1020), POST_DATE TIMESTAMP_NTZ(9), SALARY NUMBER(38,0), SALARY_MODELED
+          NUMBER(38,0), LOCATION VARCHAR(1020), CITY VARCHAR(1020), STATE VARCHAR(12), STATE_LONG VARCHAR(1020), ZIP VARCHAR(24),
+          COUNTY VARCHAR(1020), REGION_STATE VARCHAR(1020), COUNTRY VARCHAR(1020), LATITUDE VARCHAR(60), LONGITUDE VARCHAR(60),
+          SIC_PRIMARY VARCHAR(1020), NAICS_PRIMARY VARCHAR(1020), COMPANY_REF VARCHAR(1020), TICKER VARCHAR(20), COMPANY_PARENT
+          VARCHAR(1020), REGION_COUNTRY VARCHAR(1020), REGION_GLOBAL VARCHAR(1020), REGION_LOCAL VARCHAR(1020), CURRENCY
+          VARCHAR(1020), LANGUAGE VARCHAR(1020), SCRAPE_TIMESTAMP TIMESTAMP_NTZ(9), MODIFY_TIMESTAMP TIMESTAMP_NTZ(9), META_NUM_ROLES
+          VARCHAR(1020), META_NUM_TAGS VARCHAR(1020), META_NUM_TITLES VARCHAR(1020), ID VARCHAR(16777216), CONTENT_HASH
+          VARCHAR(16777216), BATCH_NAME VARCHAR(16777216), BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.JOB_POSTING (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID, VERTICAL,
+          ROLE_PRIMARY, COMPANY, POST_DATE, SALARY, SALARY_MODELED, LOCATION, CITY, STATE, STATE_LONG, ZIP, COUNTY, REGION_STATE,
+          COUNTRY, LATITUDE, LONGITUDE, SIC_PRIMARY, NAICS_PRIMARY, COMPANY_REF, TICKER, COMPANY_PARENT, REGION_COUNTRY,
+          REGION_GLOBAL, REGION_LOCAL, CURRENCY, LANGUAGE, SCRAPE_TIMESTAMP, META_NUM_ROLES, META_NUM_TAGS, META_NUM_TITLES,
+          MODIFY_TIMESTAMP) SELECT 'job-gwjp-' || md5(JOB_ID) as ID, current_timestamp() as ADDED_DT, current_date() as
+          BATCH_DATE, md5(coalesce( JOB_ID::varchar,'') || coalesce( VERTICAL::varchar,'') || coalesce( ROLE_PRIMARY::varchar,'')
+          || coalesce( COMPANY::varchar,'') || coalesce( POST_DATE::varchar,'') || coalesce( SALARY::varchar,'') || coalesce(
+          SALARY_MODELED::varchar,'') || coalesce( LOCATION::varchar,'') || coalesce( CITY::varchar,'') || coalesce( STATE::varchar,'')
+          || coalesce( STATE_LONG::varchar,'') || coalesce( ZIP::varchar,'') || coalesce( COUNTY::varchar,'') || coalesce(
+          REGION_STATE::varchar,'') || coalesce( COUNTRY::varchar,'') || coalesce( LATITUDE::varchar,'') || coalesce( LONGITUDE::varchar,'')
+          || coalesce( SIC_PRIMARY::varchar,'') || coalesce( NAICS_PRIMARY::varchar,'') || coalesce( COMPANY_REF::varchar,'')
+          || coalesce( TICKER::varchar,'') || coalesce( COMPANY_PARENT::varchar,'') || coalesce( REGION_COUNTRY::varchar,'')
+          || coalesce( REGION_GLOBAL::varchar,'') || coalesce( REGION_LOCAL::varchar,'') || coalesce( CURRENCY::varchar,'')
+          || coalesce( LANGUAGE::varchar,'') || coalesce( SCRAPE_TIMESTAMP::varchar,'') || coalesce( META_NUM_ROLES::varchar,'')
+          || coalesce( META_NUM_TAGS::varchar,'') || coalesce( META_NUM_TITLES::varchar,'')) as CONTENT_HASH, 'greenwich-update_'
+          || current_date() as BATCH_NAME, JOB_ID, VERTICAL, ROLE_PRIMARY, COMPANY, POST_DATE, SALARY, SALARY_MODELED, LOCATION,
+          CITY, STATE, STATE_LONG, ZIP, COUNTY, REGION_STATE, COUNTRY, LATITUDE, LONGITUDE, SIC_PRIMARY, NAICS_PRIMARY,
+          COMPANY_REF, TICKER, COMPANY_PARENT, REGION_COUNTRY, REGION_GLOBAL, REGION_LOCAL, CURRENCY, LANGUAGE, SCRAPE_TIMESTAMP,
+          META_NUM_ROLES, META_NUM_TAGS, META_NUM_TITLES, MODIFY_TIMESTAMP FROM GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_MASTER_PROD
+          WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_MASTER_PROD.MODIFY_TIMESTAMP > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP),
+          '1901-01-01 00:00:00.000'::timestamp_tz) FROM JOB_POSTING)
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_MAPPING_PROD
+        destination_table: GREENWICH_ROLE_MAPPING_PROD
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.GREENWICH_ROLE_MAPPING_PROD( JOB_ID NUMBER(38,0), ROLE_PRIMARY
+          VARCHAR(225), JOB_FAMILY VARCHAR(255), SUB_JOB_FAMILY VARCHAR(255), CAREER_STREAM VARCHAR(255), SOC6D VARCHAR(255),
+          SOC6D_TITLE VARCHAR(255), SENIORITY VARCHAR(255), MODIFY_TIMESTAMP TIMESTAMP_NTZ(9), ID VARCHAR(16777216), CONTENT_HASH
+          VARCHAR(16777216), BATCH_NAME VARCHAR(16777216), BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.GREENWICH_ROLE_MAPPING_PROD (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID,
+          ROLE_PRIMARY, JOB_FAMILY, SUB_JOB_FAMILY, CAREER_STREAM, SOC6D, SOC6D_TITLE, SENIORITY, MODIFY_TIMESTAMP) SELECT
+          'job-gwjp-' || md5(JOB_ID) as ID, current_timestamp() as ADDED_DT, current_date() as BATCH_DATE, md5(coalesce(JOB_ID::varchar,'')
+          || coalesce(ROLE_PRIMARY::varchar,'') || coalesce(JOB_FAMILY::varchar,'') || coalesce(SUB_JOB_FAMILY::varchar,'')
+          || coalesce(CAREER_STREAM::varchar,'') || coalesce(SOC6D::varchar,'') || coalesce(SOC6D_TITLE::varchar,'') ||
+          coalesce(SENIORITY::varchar,'')) as CONTENT_HASH, 'greenwich-update_' || current_date() as BATCH_NAME, JOB_ID,
+          ROLE_PRIMARY, JOB_FAMILY, SUB_JOB_FAMILY, CAREER_STREAM, SOC6D, SOC6D_TITLE, SENIORITY, MODIFY_TIMESTAMP FROM
+          GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_MAPPING_PROD WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_MAPPING_PROD.MODIFY_TIMESTAMP
+          > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP), '1901-01-01 00:00:00.000'::timestamp_tz) FROM GREENWICH_ROLE_MAPPING_PROD)
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_PROD
+        destination_table: GREENWICH_ROLE_PROD
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.GREENWICH_ROLE_PROD( JOB_ID NUMBER(38,0), ROLE VARCHAR(1020),
+          MODIFY_TIMESTAMP TIMESTAMP_NTZ(9), ID VARCHAR(16777216), CONTENT_HASH VARCHAR(16777216), BATCH_NAME VARCHAR(16777216),
+          BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.GREENWICH_ROLE_PROD (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID,
+          ROLE, MODIFY_TIMESTAMP) SELECT 'job-gwjp-' || md5(JOB_ID) as ID, current_timestamp() as ADDED_DT, current_date()
+          as BATCH_DATE, md5(coalesce( JOB_ID::varchar,'') || coalesce( ROLE::varchar,'')) as CONTENT_HASH, 'greenwich-update_'
+          || current_date() as BATCH_NAME, JOB_ID, ROLE, MODIFY_TIMESTAMP FROM GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_PROD
+          WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_ROLE_PROD.MODIFY_TIMESTAMP > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP),
+          '1901-01-01 00:00:00.000'::timestamp_tz) FROM GREENWICH_ROLE_PROD)
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TAGS_PROD
+        destination_table: GREENWICH_TAGS_PROD
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.GREENWICH_TAGS_PROD( JOB_ID NUMBER(38,0), TAG VARCHAR(1020),
+          MODIFY_TIMESTAMP TIMESTAMP_NTZ(9), ID VARCHAR(16777216), CONTENT_HASH VARCHAR(16777216), BATCH_NAME VARCHAR(16777216),
+          BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.GREENWICH_TAGS_PROD (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID,
+          TAG, MODIFY_TIMESTAMP) SELECT 'job-gwjp-' || md5(JOB_ID) as ID, current_timestamp() as ADDED_DT, current_date()
+          as BATCH_DATE, md5(coalesce( JOB_ID::varchar,'') || coalesce( TAG::varchar,'')) as CONTENT_HASH, 'greenwich-update_'
+          || current_date() as BATCH_NAME, JOB_ID, TAG, MODIFY_TIMESTAMP FROM GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TAGS_PROD
+          WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TAGS_PROD.MODIFY_TIMESTAMP > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP),
+          '1901-01-01 00:00:00.000'::timestamp_tz) FROM GREENWICH_TAGS_PROD)
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TIMELOG_PROD
+        destination_table: GREENWICH_TIMELOG_PROD
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.GREENWICH_TIMELOG_PROD( JOB_ID NUMBER(38,0), STATUS VARCHAR(80),
+          POST_DATE TIMESTAMP_NTZ(9), REMOVE_DATE TIMESTAMP_NTZ(9), DURATION_DAYS NUMBER(38,0), MODIFY_TIMESTAMP TIMESTAMP_NTZ(9),
+          REMOVE_DATE_MODELED TIMESTAMP_NTZ(9), ID VARCHAR(16777216), CONTENT_HASH VARCHAR(16777216), BATCH_NAME VARCHAR(16777216),
+          BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.GREENWICH_TIMELOG_PROD (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID,
+          STATUS, POST_DATE, REMOVE_DATE, DURATION_DAYS, REMOVE_DATE_MODELED, MODIFY_TIMESTAMP) SELECT 'job-gwjp-' || md5(JOB_ID)
+          as ID, current_timestamp() as ADDED_DT, current_date() as BATCH_DATE, md5(coalesce(JOB_ID::varchar,'') || coalesce(STATUS::varchar,'')
+          || coalesce(POST_DATE::varchar,'') || coalesce(REMOVE_DATE::varchar,'') || coalesce(DURATION_DAYS::varchar,'')
+          || coalesce(REMOVE_DATE_MODELED::varchar,'')) as CONTENT_HASH, 'greenwich-update_' || current_date() as BATCH_NAME,
+          JOB_ID, STATUS, POST_DATE, REMOVE_DATE, DURATION_DAYS, REMOVE_DATE_MODELED, MODIFY_TIMESTAMP FROM GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TIMELOG_PROD
+          WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TIMELOG_PROD.MODIFY_TIMESTAMP > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP),
+          '1901-01-01 00:00:00.000'::timestamp_tz) FROM GREENWICH_TIMELOG_PROD)
+      - source_table: GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TITLES_PROD
+        destination_table: GREENWICH_TITLES_PROD
+        table_create_query: CREATE TABLE IF NOT EXISTS GREENWICH.GREENWICH_TITLES_PROD( JOB_ID NUMBER(38,0), TITLE VARCHAR(1020),
+          MODIFY_TIMESTAMP TIMESTAMP_NTZ(9), ID VARCHAR(16777216), CONTENT_HASH VARCHAR(16777216), BATCH_NAME VARCHAR(16777216),
+          BATCH_DATE TIMESTAMP_LTZ(9), ADDED_DT TIMESTAMP_LTZ(9))
+        sync_query: INSERT INTO GREENWICH.GREENWICH_TITLES_PROD (ID, ADDED_DT, BATCH_DATE, CONTENT_HASH, BATCH_NAME,JOB_ID,
+          TITLE, MODIFY_TIMESTAMP) SELECT 'job-gwjp-' || md5(JOB_ID) as ID, current_timestamp() as ADDED_DT, current_date()
+          as BATCH_DATE, md5(coalesce(JOB_ID::varchar,'') || coalesce(TITLE::varchar,'')) as CONTENT_HASH, 'greenwich-update_'
+          || current_date() as BATCH_NAME, JOB_ID, TITLE, MODIFY_TIMESTAMP FROM GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TITLES_PROD
+          WHERE GREENWICH_DATABASE.PRODUCTION_US.GREENWICH_TITLES_PROD.MODIFY_TIMESTAMP > (SELECT IFNULL(MAX(MODIFY_TIMESTAMP),
+          '1901-01-01 00:00:00.000'::timestamp_tz) FROM GREENWICH_TITLES_PROD)
+
+- dag_id: ln_ingest_netfinder
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: NETFINDER
+    feed_name: CONTACTS
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: NETFINDER
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS NETFINDER.INDEX_DATA ( data variant, id varchar, content_hash
+      varchar, batch_name varchar, batch_date DATE, added_dt TIMESTAMP_LTZ(9) )
+    snowflake_load_command: COPY INTO NETFINDER.INDEX_DATA ( data, id, content_hash, batch_name, batch_date, added_dt )
+      FROM ( SELECT $1 as data, 'offi-nfid-' || MD5(data:site_id::varchar) as id, MD5($1::varchar) as content_hash, split_part(split_part(metadata$filename,
+      '/', 3), '.', 1) as batch_name, current_timestamp() as batch_date, current_timestamp() as added_dt FROM @WORKSPACE.s3_datalake/netfinder/netfinder_contacts_2023-08-23
+      ) file_format = (type = json, compression = gzip) on_error = continue;
+
+- dag_id: ln_ingest_oscar_companies
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: OSCAR
+    feed_name: COMPANY
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: OSCAR
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS oscar.company ( "Company Number" VARCHAR, "Company Update
+      Status" VARCHAR, "Company Name" VARCHAR, "Trade Name" VARCHAR, "addr1" VARCHAR, "addr2" VARCHAR, "addr3" VARCHAR,
+      "City" VARCHAR, "State" VARCHAR, "Postcode" VARCHAR, "Country" VARCHAR, "Country Code" VARCHAR, "Region" VARCHAR,
+      "UPRN" VARCHAR, "Geocode (Latitude)" VARCHAR, "Geocode (Longitude)" VARCHAR, "Postal Region" VARCHAR, "Address Type"
+      VARCHAR, "Phone Flag" VARCHAR, "Phone" VARCHAR, "CTPS Flag" VARCHAR, "Bad Number" VARCHAR, "Tel Checked Date" VARCHAR,
+      "External Phone Chk Date" VARCHAR, "External Phone Result" VARCHAR, "Phone Changed Date" VARCHAR, "Company Mobile
+      Phone" VARCHAR, "Website Flag" VARCHAR, "Website" VARCHAR, "Web Domain" VARCHAR, "Web Checked Date" VARCHAR, "Website
+      Changed Date" VARCHAR, "Branch Directory" VARCHAR, "Contact Directory" VARCHAR, "Company Facebook" VARCHAR, "Twitter"
+      VARCHAR, "Company LinkedIn" VARCHAR, "SM Checked Date" VARCHAR, "Generic_Email" VARCHAR, "Employees" VARCHAR, "Employee
+      Band" VARCHAR, "Employees In Country" VARCHAR, "Employees Modelled" VARCHAR, "Annual Revenue Currency" VARCHAR, "Annual
+      Revenue" VARCHAR, "Revenue Band" VARCHAR, "Company_Registration_Number" VARCHAR, "Company_Status" VARCHAR, "Type"
+      VARCHAR, "Established" VARCHAR, "Financial Year End DD/MM" VARCHAR, "Last Statutory Submission" VARCHAR, "Accounts
+      Submission Type" VARCHAR, "Companies House URL" VARCHAR, "Company Client Status" VARCHAR, "Email Format" VARCHAR,
+      "VAT Nr" VARCHAR, "ICO Reg Nr" VARCHAR, "ICO Reg Link" VARCHAR, "Headquarters?" VARCHAR, "Registered Addr 1" VARCHAR,
+      "Registered Addr 2" VARCHAR, "Registered Addr City" VARCHAR, "Registered Addr State" VARCHAR, "Registered Addr PostCode"
+      VARCHAR, "Registered Addr Country" VARCHAR, "Primary Industry (2 digit)" VARCHAR, "Primary Industry (5 digit)" VARCHAR,
+      "SIC Checked Date" VARCHAR, "Description" VARCHAR, "Parent Country" VARCHAR, "Maps ID" VARCHAR, "Maps_Industry" VARCHAR,
+      "LinkedIn_Industry" VARCHAR, "Industry Keywords" VARCHAR, "Inspection Authority" VARCHAR, "Inspection Date" VARCHAR,
+      "Public/employers Liab Date" VARCHAR, "Created Date" VARCHAR, "Live Coy Date" VARCHAR, "Master Company Update Date"
+      VARCHAR, "OSD Updated" VARCHAR, "Last Modified Date" VARCHAR, "Addr Checked Date" VARCHAR, "Address Changed Date"
+      VARCHAR, "Nr Contacts" VARCHAR, "Company Data Source" VARCHAR, "Ticker Symbol" VARCHAR, "Source ID" VARCHAR, "DUNS"
+      VARCHAR, "Company Source Update Date" VARCHAR, "Is Company Count" VARCHAR, "Bouncability" VARCHAR )
+    snowflake_load_command: COPY INTO oscar.company FROM ( SELECT $1::varchar AS "Company Number", $2::varchar AS "Company
+      Update Status", $3::varchar AS "Company Name", $4::varchar AS "Trade Name", $5::varchar AS addr1, $6::varchar AS addr2,
+      $7::varchar AS addr3, $8::varchar AS City, $9::varchar AS State, $10::varchar AS Postcode, $11::varchar AS Country,
+      $12::varchar AS "Country Code", $13::varchar AS Region, $14::varchar AS UPRN, $15::varchar AS "Geocode (Latitude)",
+      $16::varchar AS "Geocode (Longitude)", $17::varchar AS "Postal Region", $18::varchar AS "Address Type", $19::varchar
+      AS "Phone Flag", $20::varchar AS Phone, $21::varchar AS "CTPS Flag", $22::varchar AS "Bad Number", $23::varchar AS
+      "Tel Checked Date", $24::varchar AS "External Phone Chk Date", $25::varchar AS "External Phone Result", $26::varchar
+      AS "Phone Changed Date", $27::varchar AS "Company Mobile Phone", $28::varchar AS "Website Flag", $29::varchar AS Website,
+      $30::varchar AS "Web Domain", $31::varchar AS "Web Checked Date", $32::varchar AS "Website Changed Date", $33::varchar
+      AS "Branch Directory", $34::varchar AS "Contact Directory", $35::varchar AS "Company Facebook", $36::varchar AS Twitter,
+      $37::varchar AS "Company LinkedIn", $38::varchar AS "SM Checked Date", $39::varchar AS "Generic_Email", $40::varchar
+      AS Employees, $41::varchar AS "Employee Band", $42::varchar AS "Employees In Country", $43::varchar AS "Employees
+      Modelled", $44::varchar AS "Annual Revenue Currency", $45::varchar AS "Annual Revenue", $46::varchar AS "Revenue Band",
+      $47::varchar AS "Company_Registration_Number", $48::varchar AS "Company_Status", $49::varchar AS Type, $50::varchar
+      AS Established, $51::varchar AS "Financial Year End DD/MM", $52::varchar AS "Last Statutory Submission", $53::varchar
+      AS "Accounts Submission Type", $54::varchar AS "Companies House URL", $55::varchar AS "Company Client Status", $56::varchar
+      AS "Email Format", $57::varchar AS "VAT Nr", $58::varchar AS "ICO Reg Nr", $59::varchar AS "ICO Reg Link", $60::varchar
+      AS "Headquarters?", $61::varchar AS "Registered Addr 1", $62::varchar AS "Registered Addr 2", $63::varchar AS "Registered
+      Addr City", $64::varchar AS "Registered Addr State", $65::varchar AS "Registered Addr PostCode", $66::varchar AS "Registered
+      Addr Country", $67::varchar AS "Primary Industry (2 digit)", $68::varchar AS "Primary Industry (5 digit)", $69::varchar
+      AS "SIC Checked Date", $70::varchar AS Description, $71::varchar AS "Parent Country", $72::varchar AS "Maps ID", $73::varchar
+      AS "Maps_Industry", $74::varchar AS "LinkedIn_Industry", $75::varchar AS "Industry Keywords", $76::varchar AS "Inspection
+      Authority", $77::varchar AS "Inspection Date", $78::varchar AS "Public/employers Liab Date", $79::varchar AS "Created
+      Date", $80::varchar AS "Live Coy Date", $81::varchar AS "Master Company Update Date", $82::varchar AS "OSD Updated",
+      $83::varchar AS "Last Modified Date", $84::varchar AS "Addr Checked Date", $85::varchar AS "Address Changed Date",
+      $86::varchar AS "Nr Contacts", $87::varchar AS "Company Data Source", $88::varchar AS "Ticker Symbol", $89::varchar
+      AS "Source ID", $90::varchar AS DUNS, $91::varchar AS "Company Source Update Date", $92::varchar AS "Is Company Count",
+      $93::varchar AS Bouncability, TO_DATE(TO_TIMESTAMP(SPLIT_PART(SPLIT_PART(METADATA$FILENAME, '/', 3), '_', 1), 'YYYY-MM-DD"T"HH24:MI:SS'))
+      AS batch_date FROM @WORKSPACE.s3_datalake/oscar/companies/) FILE_FORMAT = (type = csv, skip_header=1, field_optionally_enclosed_by='"',
+      trim_space=true);
+
+- dag_id: ln_ingest_oscar_contacts
+  template: ingest_from_s3_to_snowflake
+  attributes:
+    source_name: OSCAR
+    feed_name: CONTACTS
+    tags:
+      - "lakeneuron"
+      - "ingestion"
+    snowflake_schema: OSCAR
+    snowflake_create_table_command: CREATE TABLE IF NOT EXISTS oscar.contacts( "Company Number" varchar, "Company Name"
+      varchar, "Country" varchar, "Contact Casesafe ID" varchar, "Contact Status" varchar, "Greeting" varchar, "First Initial"
+      varchar, "First Name" varchar, "Last Name" varchar, "Gender" varchar, "Title" varchar, "Department" varchar, "Job
+      Function" varchar, "Secondary Functions / Departments" varchar, "Seniority Level" varchar, "Multi Site Responsibility"
+      varchar, "Expertise" varchar, "Interest Areas" varchar, "System Email" varchar, "Primary Email Type" varchar, "Email"
+      varchar, "Email Hash" varchar, "Email Opt Out" varchar, "Email Source" varchar, "Email Status" varchar, "Email Status
+      Date" varchar, "Email Change Date" varchar, "Ping Email" varchar, "Ping Date" varchar, "Ping Result" varchar, "Bad
+      Ping Email" varchar, "Is Email Bounced" varchar, "SF Bounced" varchar, "Email Bounced Date" varchar, "Email Bounced
+      Reason" varchar, "Alternative Email" varchar, "System Phone" varchar, "Contact Phone Type" varchar, "Phone" varchar,
+      "Phone Equals Coy Tel" varchar, "Mobile" varchar, "LinkedIn Flag" varchar, "LinkedIn - Executive" varchar, "LinkedIn
+      SalesNav Executive" varchar, "Role Start Date" varchar, "Role Start Month" varchar, "Role Start Year" varchar, "Raw
+      Coy LI" varchar, "Raw Coy Name" varchar, "Raw Job Title" varchar, "Raw LI Location" varchar, "LI Contacts" varchar,
+      "Executive Twitter" varchar, "Do Not Call" varchar, "Language" varchar, "Golden Record" varchar, "Contact Information
+      Source" varchar, "Contact Sources" varchar, "Source Contact ID" varchar, "Live Contact Date" varchar, "Created Date"
+      varchar, "Master Age" varchar, "OSD Contact Updated" varchar, "Master Contact Update Date" varchar, "Last Modified
+      Date" varchar, "Name Changed Date" varchar, "Contact Companies House Date" varchar, "Contact Web Checked Date" varchar,
+      "Contact Last Updated at Source" varchar, "SM Contact Checked Date" varchar, "Is Count" varchar, "Is Email Count"
+      varchar, "Is Tel Count" varchar, "Customer Type" varchar, batch_date DATE)
+    snowflake_load_command: COPY INTO oscar.contacts FROM (SELECT $1::string AS "Company Number", $2::string AS "Company
+      Name", $3::string AS "Country", $4::string AS "Contact Casesafe ID", $5::string AS "Contact Status", $6::string AS
+      "Greeting", $7::string AS "First Initial", $8::string AS "First Name", $9::string AS "Last Name", $10::string AS "Gender",
+      $11::string AS "Title", $12::string AS "Department", $13::string AS "Job Function", $14::string AS "Secondary Functions
+      / Departments", $15::string AS "Seniority Level", $16::string AS "Multi Site Responsibility", $17::string AS "Expertise",
+      $18::string AS "Interest Areas", $19::string AS "System Email", $20::string AS "Primary Email Type", $21::string AS
+      "Email", $22::string AS "Email Hash", $23::string AS "Email Opt Out", $24::string AS "Email Source", $25::string AS
+      "Email Status", $26::string AS "Email Status Date", $27::string AS "Email Change Date", $28::string AS "Ping Email",
+      $29::string AS "Ping Date", $30::string AS "Ping Result", $31::string AS "Bad Ping Email", $32::string AS "Is Email
+      Bounced", $33::string AS "SF Bounced", $34::string AS "Email Bounced Date", $35::string AS "Email Bounced Reason",
+      $36::string AS "Alternative Email", $37::string AS "System Phone", $38::string AS "Contact Phone Type", $39::string
+      AS "Phone", $40::string AS "Phone Equals Coy Tel", $41::string AS "Mobile", $42::string AS "LinkedIn Flag", $43::string
+      AS "LinkedIn - Executive", $44::string AS "LinkedIn SalesNav Executive", $45::string AS "Role Start Date", $46::string
+      AS "Role Start Month", $47::string AS "Role Start Year", $48::string AS "Raw Coy LI", $49::string AS "Raw Coy Name",
+      $50::string AS "Raw Job Title", $51::string AS "Raw LI Location", $52::string AS "LI Contacts", $53::string AS "Executive
+      Twitter", $54::string AS "Do Not Call", $55::string AS "Language", $56::string AS "Golden Record", $57::string AS
+      "Contact Information Source", $58::string AS "Contact Sources", $59::string AS "Source Contact ID", $60::string AS
+      "Live Contact Date", $61::string AS "Created Date", $62::string AS "Master Age", $63::string AS "OSD Contact Updated",
+      $64::string AS "Master Contact Update Date", $65::string AS "Last Modified Date", $66::string AS "Name Changed Date",
+      $67::string AS "Contact Companies House Date", $68::string AS "Contact Web Checked Date", $69::string AS "Contact
+      Last Updated at Source", $70::string AS "SM Contact Checked Date", $71::string AS "Is Count", $72::string AS "Is Email
+      Count", $73::string AS "Is Tel Count", $74::string AS "Customer Type", TO_DATE(TO_TIMESTAMP(SPLIT_PART(SPLIT_PART(METADATA$FILENAME,
+      '/', 3), '_', 1), 'YYYY-MM-DD"T"HH24:MI:SS')) AS "batch_date" FROM @WORKSPACE.s3_datalake/oscar/contacts/) FILE_FORMAT
+      = (type = csv, skip_header=1, field_optionally_enclosed_by='"', trim_space=true);

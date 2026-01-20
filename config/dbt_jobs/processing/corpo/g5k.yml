@@ -1,0 +1,53 @@
+---
+jobs:
+  - name: g5k_fill_corpo_pit
+    description: 'Fills the PIT table for G5K with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: '"*"'
+          pit_table: "%database_name%.g5k.g5k_corpo_pit"
+          source_table: "%datalake_name%.g5k.g5k_companies"
+      - command: build
+        select:
+          - stg_g5k_corpo_pit__selected
+    timeout: 10 minutes
+
+  - name: g5k_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:g5k_dc_microservices_input
+    timeout: 10 minutes
+
+  - name: g5k_process_corpo
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - tag:g5k_pit_processed_step
+      - command: build
+        select:
+          - int_g5k_corpo_pit__processed+
+    timeout: 30 minutes
+
+  - name: g5k_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.g5k.g5k_company_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.g5k.g5k_company__processed"
+          pit_rejected_view: "%database_name%.g5k.stg_g5k_corpo_pit__rejected"
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.g5k.g5k_office_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.g5k.g5k_office__processed"
+          pit_rejected_view: "%database_name%.g5k.stg_g5k_corpo_pit__rejected"
+    timeout: 10 minutes

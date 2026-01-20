@@ -1,0 +1,596 @@
+sources:
+  signalhire_linkedin_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: profile_data
+          pit_table: signalhire.signalhire_linkedin_profile_pit
+          source_table: rhetorik_datalake_qa.signalhire.profile_feed
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: signalhire.signalhire_linkedin_profile_pit
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - signalhire.int_signalhire_wh_microservices_job_title_input
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.signalhire.signalhire_linkedin_profiles_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.signalhire.signalhire_linkedin_profile__processed
+          pit_rejected_view: rhetorikdb_qa.signalhire.stg_signalhire_linkedin_profiles_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: signalhire.int_signalhire_profile_data_urls__processed
+          added_by_expression: '"Signalhire, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.signalhire.signalhire_linkedin_profile__processed
+          unchanged_relation: "rhetorikdb_qa.signalhire.int_signalhire_profile_last_seen_date__unchanged"
+          key_type_expression: shli
+          warehouse_expression: DBT_PROFILE_SIGNALHIRE_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "rhetorikdb_qa.signalhire.tracker_temporary_table"
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: signalhire.int_signalhire_datascience_sf_input
+          skill_matcher_source_table: signalhire.int_signalhire_datascience_sm_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_signalhire_profile_last_seen_date__unchanged
+          - stg_signalhire_linkedin_profiles_pit__selected
+          - int_signalhire_experiences__flattened
+      job_titles_input_datascience:
+        select:
+          - int_signalhire_wh_microservices_job_title_input
+      age_process:
+        select:
+          - int_signalhire_address__processed
+          - int_signalhire_profile_age__processed
+          - int_signalhire_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_signalhire_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_signalhire_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_signalhire_profile_gender__processed
+          - int_signalhire_ml_microservices_ethnicity_infer_results
+      resume_data_process:
+        select:
+          - int_signalhire_profile_experiences_add_job_details__processed
+          - int_signalhire_profile_experiences_other_company_info__processed
+          - int_signalhire_profile_experiences__processed 
+          - int_signalhire_profile_experiences_with_conatct__aggregated   
+          - int_signalhire_profile_resume_data_experiences__processed 
+          - int_signalhire_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - signalhire_linkedin_profiles_pit__processed+
+
+  adapt_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: data
+          pit_table: adapt.adapt_profile_pit
+          source_table: rhetorik_datalake_qa.adapt.contacts
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: adapt.adapt_profile_pit
+      validate_email_processing:
+        name: validate_email_processing
+        args:
+          source_table: rhetorik_datalake_qa.adapt.contacts
+          pit_table: adapt.adapt_profile_pit
+          source_id: adco
+          emails_expression:
+            - array_construct_compact(data:"Email"::varchar)
+            - array_construct()
+          linkedin_expression: data:"LinkedIn"::varchar
+          batch_date_expression: batch_date
+          webhook_urls_expression:
+            - "https://rhetorik.webhook.office.com/webhookb2/ccd338c5-e490-4542-804c-c642ca2b1c47@75251271-2ecc-437d-a507-14af4404f6e9/IncomingWebhook/f22199e414d74d58a24f177d8c0db909/551125fc-a9d5-4aba-9f18-8e2368d1fcb8/V2YahMuQj389XbQpKE7Wrk3YZA2j1xFEVzTUlZiGgUUNc1"
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - adapt.int_adapt_wh_microservices_job_title_input
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.adapt.adapt_profiles_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.adapt.adapt_profile__processed
+          pit_rejected_view: rhetorikdb_qa.adapt.stg_adapt_profiles_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: adapt.int_adapt_profile_data_urls__processed
+          added_by_expression: '"adapt, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.adapt.adapt_profile__processed
+          unchanged_relation: rhetorikdb_qa.adapt.int_adapt_profile_last_seen_date__unchanged
+          key_type_expression: adco
+          warehouse_expression: DBT_PROFILE_ADAPT_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.adapt.tracker_temporary_table
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: adapt.int_adapt_datascience_sf_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_adapt_profile_last_seen_date__unchanged
+          - stg_adapt_profiles_pit__selected
+          - int_adapt_profile_experiences__flattened
+      job_titles_input_datascience:
+        select:
+          - int_adapt_wh_microservices_job_title_input
+      age_process:
+        select:
+          - int_adapt_profile_address__processed
+          - int_adapt_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_adapt_profile_emails__processed
+          - int_adapt_profile_phones__processed
+          - int_adapt_profile_contacts__processed
+          - int_adapt_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_adapt_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_adapt_profile_data_info__processed
+          - int_adapt_profile_data_gender__processed
+          - int_adapt_ml_microservices_ethnicity_infer_results
+      resume_data_process:
+        select:
+          - int_adapt_profile_experiences_add_job_details__processed
+          - int_adapt_profile_experiences_other_company_info__processed
+          - int_adapt_profile_experiences__processed 
+          - int_adapt_profile_experiences_with_conatct__aggregated
+          - int_adapt_profile_resume_data_experiences__processed
+          - int_adapt_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - int_adapt_profile_pit__processed
+          - adapt_profiles_pit__processed+
+
+  brightdata_xing_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: data
+          pit_table: rhetorikdb_qa.brightdata.brightdata_xing_profile_pit
+          source_table: rhetorik_datalake_qa.brightdata.xing_profiles
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rhetorikdb_qa.brightdata.brightdata_xing_profile_pit
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - brightdata.int_xing_profile_job_title_pit__processed
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.brightdata.brightdata_xing_profiles_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.brightdata.brightdata_xing_profile__processed
+          pit_rejected_view: rhetorikdb_qa.brightdata.stg_brightdata_xing_profiles_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: brightdata.int_xing_profile_data_urls__processed
+          added_by_expression: '"Xing, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.brightdata.brightdata_xing_profile__processed
+          unchanged_relation: rhetorikdb_qa.brightdata.int_xing_profile_last_seen_date__unchanged
+          key_type_expression: bdxp
+          warehouse_expression: DBT_PROFILE_XING_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.brightdata.tracker_temporary_table
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: brightdata.int_xing_datascience_sf_input
+          skill_matcher_source_table: brightdata.int_xing_datascience_sm_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_xing_profile_last_seen_date__unchanged
+          - stg_brightdata_xing_profiles_pit__selected
+          - int_xing_experiences__flattened
+      age_process:
+        select:
+          - int_xing_profile_address__processed
+          - int_xing_profile_age__processed
+          - int_xing_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_xing_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_xing_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_xing_profile_gender__processed
+          - int_xing_ml_microservices_ethnicity_infer_results
+      resume_data_process:
+        select:
+          - int_xing_profile_experiences_add_job_details__processed
+          - int_xing_profile_experiences_other_company_info__processed
+          - int_xing_profile_experiences__processed 
+          - int_xing_profile_experiences_with_conatct__aggregated
+          - int_xing_resume_data_experiences__processed
+          - int_xing_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - int_brightdata_xing_profiles_pit__processed
+          - brightdata_xing_profiles_pit__processed+
+
+  rampedup_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: rampedup.rampedup_profile_pit
+          source_table: rhetorik_datalake_qa.rampedup.contacts_feed_raw
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rampedup.rampedup_profile_pit
+      validate_email_processing:
+        name: validate_email_processing
+        args:
+          source_table: rhetorik_datalake_qa.rampedup.contacts_feed_raw
+          pit_table: rampedup.rampedup_profile_pit
+          source_id: rcfr
+          emails_expression:
+            - contact_data:contact_personal_emails::array
+            - contact_data:contact_historical_emails::array
+          linkedin_expression: trim(contact_data:contact_linkedin_url::varchar)
+          batch_date_expression: batch_date
+          webhook_urls_expression:
+            - "https://rhetorik.webhook.office.com/webhookb2/ccd338c5-e490-4542-804c-c642ca2b1c47@75251271-2ecc-437d-a507-14af4404f6e9/IncomingWebhook/f22199e414d74d58a24f177d8c0db909/551125fc-a9d5-4aba-9f18-8e2368d1fcb8/V2YahMuQj389XbQpKE7Wrk3YZA2j1xFEVzTUlZiGgUUNc1"
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - rampedup.int_rampedup_wh_microservices_job_title_input
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.rampedup.rampedup_profile_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.rampedup.rampedup_profile__processed
+          pit_rejected_view: rhetorikdb_qa.rampedup.stg_rampedup_profile_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: rampedup.int_rampedup_profile_data_urls__processed
+          added_by_expression: '"Rampedup, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.rampedup.rampedup_profile__processed
+          unchanged_relation: rhetorikdb_qa.rampedup.int_rampedup_profile_last_seen_date__unchanged
+          key_type_expression: rpfr
+          warehouse_expression: DBT_PROFILE_RAMPEDUP_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.rampedup.tracker_temporary_table
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: rampedup.int_rampedup_datascience_sf_input
+          skill_matcher_source_table: rampedup.int_rampedup_datascience_sm_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_rampedup_profile_last_seen_date__unchanged
+          - stg_rampedup_profile_pit__selected
+          - int_rampedup_profile_experiences__flattened
+      job_titles_input_datascience:
+        select:
+          - int_rampedup_wh_microservices_job_title_input
+      age_process:
+        select:
+          - int_rampedup_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_rampedup_profile_emails__processed
+          - int_rampedup_profile_phones__processed
+          - int_rampedup_profile_contacts__processed
+          - int_rampedup_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_rampedup_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_rampedup_profile_data_info__processed
+          - int_rampedup_profile_data_gender__processed
+          - int_rampedup_ml_microservices_ethnicity_infer_results
+      resume_data_process:
+        select:
+          - int_rampedup_profile_experiences_add_job_details__processed
+          - int_rampedup_profile_experiences_other_company_info__processed
+          - int_rampedup_profile_experiences__processed 
+          - int_rampedup_profile_experiences_with_conatct__aggregated
+          - int_rampedup_profile_resume_data_experiences__processed
+          - int_rampedup_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - rampedup_profile_pit__processed+
+
+  prog_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: data
+          pit_table: rhetorikdb_qa.prog.prog_profile_pit
+          source_table: rhetorik_datalake_qa.prog.prog_data
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rhetorikdb_qa.prog.prog_profile_pit
+      email_discrepancy__processing:
+        name: email_discrepancy__processing
+        args:
+          profile_processed: rhetorikdb_qa.prog.prog_profile_pit__processed
+          pit_profile_selected: rhetorikdb_qa.prog.stg_prog_profile_pit__selected
+          source_name: PROG
+          raw_emails_expression: raw_profile_email
+          webhook_expression:
+            - "https://rhetorik.webhook.office.com/webhookb2/67489e43-a9f9-429a-83a6-b85eca1df3a6@75251271-2ecc-437d-a507-14af4404f6e9/IncomingWebhook/4da869f3092e411d883a8ebfb8a4cca0/21b63b81-5b45-4c7b-a611-26cafdaaa3eb/V2I-gmMa7y4vcjLnNZBcr-LQ-oFCkPicVRwGKFdenIX7A1"
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.prog.prog_profile_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.prog.prog_profile__processed
+          pit_rejected_view: rhetorikdb_qa.prog.stg_prog_profile_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: prog.int_prog_profile_data_urls__processed
+          added_by_expression: '"Prog, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.prog.prog_profile__processed
+          unchanged_relation: rhetorikdb_qa.prog.int_prog_profile_last_seen_date__unchanged
+          key_type_expression: prog
+          warehouse_expression: DBT_PROFILE_PROG_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.prog.tracker_temporary_table
+    models:
+      prepare_dc_microservices:
+        select:
+          - stg_prog_profile_pit__selected
+      contact_and_url_process:
+        select:
+          - int_prog_profile_emails__processed
+          - int_prog_profile_phones__processed
+          - int_prog_profile_contacts__processed
+          - int_prog_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_prog_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_prog_profile_data_gender__processed
+          - int_prog_partial_reprocess_phones_emails
+      profile_pit_processed:
+        select:
+          - int_prog_profile_pit__processed
+          - prog_profile_pit__processed+
+
+  netfinder_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: data
+          pit_table: rhetorikdb_qa.netfinder.netfinder_profile_pit
+          source_table: rhetorikdb_qa.netfinder.stg_netfinder_latest_contacts
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rhetorikdb_qa.netfinder.netfinder_profile_pit
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - netfinder.int_netfinder_wh_microservices_job_title_input
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      email_discrepancy__processing:
+        name: email_discrepancy__processing
+        args:
+          profile_processed: rhetorikdb_qa.netfinder.netfinder_profile_pit__processed
+          pit_profile_selected: rhetorikdb_qa.netfinder.stg_netfinder_profile_pit__selected
+          source_name: NETFINDER
+          raw_emails_expression: raw_profile_email
+          webhook_expression:
+            - "https://rhetorik.webhook.office.com/webhookb2/67489e43-a9f9-429a-83a6-b85eca1df3a6@75251271-2ecc-437d-a507-14af4404f6e9/IncomingWebhook/4da869f3092e411d883a8ebfb8a4cca0/21b63b81-5b45-4c7b-a611-26cafdaaa3eb/V2I-gmMa7y4vcjLnNZBcr-LQ-oFCkPicVRwGKFdenIX7A1"
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.netfinder.netfinder_profile_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.netfinder.netfinder_profile__processed
+          pit_rejected_view: rhetorikdb_qa.netfinder.stg_netfinder_profile_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: netfinder.int_netfinder_profile_data_urls__processed
+          added_by_expression: '"Netfinder, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.netfinder.netfinder_profile__processed
+          unchanged_relation: rhetorikdb_qa.netfinder.int_netfinder_profile_last_seen_date__unchanged
+          key_type_expression: nfcr
+          warehouse_expression: DBT_PROFILE_NETFINDER_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.netfinder.tracker_temporary_table
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: netfinder.int_netfinder_datascience_sf_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_netfinder_profile_last_seen_date__unchanged
+          - stg_netfinder_profile_pit__selected
+          - int_netfinder_profile_experiences__flattened
+      job_titles_input_datascience:
+        select:
+          - int_netfinder_wh_microservices_job_title_input
+      age_process:
+        select:
+          - int_netfinder_profile_address__processed
+          - int_netfinder_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_netfinder_profile_emails__processed
+          - int_netfinder_profile_phones__processed
+          - int_netfinder_profile_contacts__processed
+          - int_netfinder_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_netfinder_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_netfinder_profile_data_gender__processed
+          - int_netfinder_ml_microservices_ethnicity_infer_results
+      resume_data_process:
+        select:
+          - int_netfinder_profile_experiences_add_job_details__processed
+          - int_netfinder_profile_experiences_other_company_info__processed
+          - int_netfinder_profile_experiences__processed 
+          - int_netfinder_profile_experiences_with_conatct__aggregated
+          - int_netfinder_profile_resume_data_experiences__processed
+          - int_netfinder_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - int_netfinder_profile_pit__processed
+          - netfinder_profile_pit__processed+
+
+  oscar_profiles:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: oscar.oscar_profile_pit
+          source_table: rhetorikdb_qa.oscar.stg_oscar_latest_contacts
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: oscar.oscar_profile_pit
+      email_discrepancy__processing:
+        name: email_discrepancy__processing
+        args:
+          profile_processed: rhetorikdb_qa.oscar.oscar_profile_pit__processed
+          pit_profile_selected: rhetorikdb_qa.oscar.stg_oscar_profile_pit__selected
+          source_name: OSCAR
+          raw_emails_expression: raw_profile_email
+          webhook_expression:
+            - "https://rhetorik.webhook.office.com/webhookb2/67489e43-a9f9-429a-83a6-b85eca1df3a6@75251271-2ecc-437d-a507-14af4404f6e9/IncomingWebhook/4da869f3092e411d883a8ebfb8a4cca0/21b63b81-5b45-4c7b-a611-26cafdaaa3eb/V2I-gmMa7y4vcjLnNZBcr-LQ-oFCkPicVRwGKFdenIX7A1"
+      insert_job_titles_datascience:
+        name: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - oscar.int_oscar_wh_microservices_job_title_input
+          ds_table_name: rhetorik_datalake_qa.datascience_schema.job_title_unique
+      feed_processing:
+        name: complete_feed_processing
+        args:
+          pit_processed_table: rhetorikdb_qa.oscar.oscar_profile_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: rhetorikdb_qa.oscar.oscar_profile__processed
+          pit_rejected_view: rhetorikdb_qa.oscar.stg_oscar_profile_pit__rejected
+      insert_social_rejected:
+        name: insert_rejected_social_links
+        args:
+          urls_logs_relation: oscar.int_oscar_profile_data_urls__processed
+          added_by_expression: '"Oscar, rejected social links"'
+      track_failed_last_seen_date:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb_qa.oscar.oscar_profile__processed
+          unchanged_relation: rhetorikdb_qa.oscar.int_oscar_profile_last_seen_date__unchanged
+          key_type_expression: oscr
+          warehouse_expression: DBT_PROFILE_OSCAR_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb_qa.oscar.tracker_temporary_table
+      feed_profile_texts_to_datascience_skill:
+        name: feed_profile_text_input_datascience_skill
+        args:
+          skill_finder_source_table: oscar.int_oscar_datascience_sf_input
+          skill_matcher_source_table: oscar.int_oscar_datascience_sm_input
+    models:
+      prepare_dc_microservices:
+        select:
+          - int_oscar_profile_last_seen_date__unchanged
+          - stg_oscar_profile_pit__selected
+          - int_oscar_profile_experiences__flattened
+      job_titles_input_datascience:
+        select:
+          - int_oscar_wh_microservices_job_title_input
+      age_process:
+        select:
+          - int_oscar_profile_address__processed
+          - int_oscar_profile_skill_details__processed
+      contact_and_url_process:
+        select:
+          - int_oscar_profile_emails__processed
+          - int_oscar_profile_phones__processed
+          - int_oscar_profile_contacts__processed
+          - int_oscar_profile_data_urls__processed
+      profile_info_process:
+        select:
+          - int_oscar_profile_data_info__processed
+      profile_data_process:
+        select:
+          - int_oscar_profile_data_gender__processed
+          - int_oscar_ml_microservices_ethnicity_infer_results 
+      resume_data_process:
+        select:
+          - int_oscar_profile_experiences_add_job_details__processed
+          - int_oscar_profile_experiences_other_company_info__processed
+          - int_oscar_profile_experiences__processed    
+          - int_oscar_profile_experiences_with_conatct__aggregated     
+          - int_oscar_profile_resume_data_experiences__processed 
+          - int_oscar_profile_resume_data_others__processed
+      profile_pit_processed:
+        select:
+          - int_oscar_profile_pit__processed
+          - oscar_profile_pit__processed+

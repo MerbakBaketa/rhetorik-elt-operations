@@ -1,0 +1,85 @@
+sources:
+
+  hg:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: hg.hg_detected_techno_pit
+          source_table: rhetorik_datalake_qa.hg.company_feed
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: hg.hg_detected_techno_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: techno
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: hg.hg_detected_techno_pit__processed
+            source_processed_table: hg.hg_detected_techno__processed
+            pit_rejected_view: hg.stg_hg_detected_techno_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - +tag:hg_detected_techno_dc_microservices_input
+      process_source:
+        select:
+          - hg_detected_techno_pit__processed
+
+  rampedup:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: techno_data
+          pit_table: rampedup.rampedup_detected_techno_pit
+          source_table: rhetorikdb_dev.{ENV}.rampedup.stg_rampedup_install_feed
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: rampedup.rampedup_detected_techno_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: techno
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: rampedup.rampedup_detected_techno_pit__processed
+            source_processed_table: rampedup.rampedup_detected_techno__processed
+            pit_rejected_view: rampedup.stg_rampedup_detected_techno_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - +tag:rampedup_detected_techno_dc_microservices_input
+      process_source:
+        select:
+          - rampedup_detected_techno_pit__processed
+
+  buyercaddy:
+    macros:
+      fill_pit:
+        name: start_feed_processing
+        args:
+          data_column: "*"
+          pit_table: buyercaddy.buyercaddy_detected_techno_pit
+          source_table: rhetorik_datalake_qa.buyercaddy.buyercaddy_feed
+      fill_logs:
+        name: log_feed_processing
+        args:
+          pit_table: buyercaddy.buyercaddy_detected_techno_pit
+      merge_process:
+        - name: complete_feed_processing
+          entity: techno
+          args:
+            raw_id_column: raw_id
+            pit_processed_table: buyercaddy.buyercaddy_detected_techno_pit__processed
+            source_processed_table: buyercaddy.buyercaddy_detected_techno__processed
+            pit_rejected_view: buyercaddy.stg_buyercaddy_detected_techno_pit__rejected
+    models:
+      prepare_dc_microservices:
+        select:
+          - +tag:buyercaddy_detected_techno_dc_microservices_input
+      process_source:
+        select:
+          - buyercaddy_detected_techno_pit__processed

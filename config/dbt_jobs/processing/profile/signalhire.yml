@@ -1,0 +1,86 @@
+---
+jobs:
+  - name: signalhire_fill_linkedin_profiles_pit
+    description: 'Fills the PIT table for SignalHire with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: profile_data
+          pit_table: signalhire.signalhire_linkedin_profile_pit
+          source_table: "%datalake_name%.SIGNALHIRE.PROFILE_FEED"
+    timeout: 4 hours
+
+  - name: signalhire_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: build
+        select:
+          - +tag:signalhire_dc_microservices_input_step
+    timeout: 10 hours
+
+  - name: signalhire_linkedin_age_process
+    description: 'Determines the age of each profile'
+    execution_steps:
+      - command: build
+        select:
+          - int_signalhire_address__processed
+          - int_signalhire_profile_age__processed
+          - int_signalhire_profile_skill_details__processed
+    timeout: 3 hours
+
+  - name: signalhire_linkedin_roc_jbt_merge_to_ds_schema
+    description: The DBT job responsible for merging raw job title into job-title-unique datascience table in signalhire
+    execution_steps:
+      - command: build
+        select:
+          - int_signalhire_wh_microservices_job_title_input
+      - command: runop
+        object: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - signalhire.int_signalhire_wh_microservices_job_title_input
+          ds_table_name: "%datalake_name%.datascience_schema.job_title_unique"
+    timeout: 1 hours
+
+  - name: signalhire_process_linkedin_profiles
+    description: 'Generates the processed entity and merges to all-time processed table'
+    execution_steps:
+      - command: build
+        select:
+          - tag:signalhire_pit_processed_step
+      - command: build
+        select:
+          - signalhire_linkedin_profiles_pit__processed+
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: signalhire.signalhire_linkedin_profiles_pit__processed
+          raw_id_column: raw_id
+          source_processed_table: signalhire.signalhire_linkedin_profile__processed
+          pit_rejected_view: "%database_name%.signalhire.stg_signalhire_linkedin_profiles_pit__rejected"
+    timeout: 24 hours
+
+  - name: insert_signalhire_social_rejected_links_to_reference_table
+    description: 'This job is used to insert social links rejected in the reference table'
+    execution_steps:
+      - command: runop
+        object: insert_rejected_social_links
+        args:
+          urls_logs_relation: signalhire.int_signalhire_profile_data_urls__processed
+          added_by_expression: '"Signalhire, rejected social links"'
+    timeout: 2 hours
+
+  - name: operate_on_signalhire_profile_all_time_table
+    description: 'This job dbt is used to operate on profiles from all time tables.'
+    execution_steps:
+      - command: runop
+        object: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: "%database_name%.signalhire.signalhire_linkedin_profile__processed"
+          unchanged_relation: "%database_name%.signalhire.int_signalhire_profile_last_seen_date__unchanged"
+          key_type_expression: shli
+          warehouse_expression: DBT_PROFILE_SIGNALHIRE_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "%database_name%.signalhire.tracker_temporary_table"
+    timeout: 10 hours

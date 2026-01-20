@@ -1,0 +1,247 @@
+from datetime import datetime, timedelta, timezone
+from typing import Dict, Optional, List
+
+from airflow.models.connection import Connection
+from airflow.models.dag import DAG
+from airflow.models.taskinstance import TaskInstance
+from airflow.models.variable import Variable
+from airflow.operators.python import PythonOperator
+from airflow.providers.amazon.aws.operators.ecs import EcsRunTaskOperator
+from airflow.sensors.base import BaseSensorOperator
+from pendulum import today
+from rhetorik.helpers.config_helper import (
+    get_config_from_variable,
+    get_lakeneuron_ingestion_config,
+)
+
+from rhetorik.operators.ms_teams_webhook_operator import on_failure, on_success
+
+from rhetorik.task_groups.ingestion import load_to_snowflake
+from rhetorik.sensors.rhetorik_ftp_sensor import RhetorikFTPSensor
+from rhetorik.sensors.rhetorik_sftp_sensor import RhetorikSFTPSensor
+
+DAG_ID = "{{dag_id}}"
+
+STATE_VARIABLE_KEY = f"{DAG_ID}_state"
+
+STATE_LAST_CHECKED_TIME_KEY = "last_checked_time"
+
+TRANSFER_TO_S3_TASK_ID = "transfer_to_s3"
+
+CONFIG_JSON_SCHEMA: Dict = {
+    "type": "object",
+    "properties": {
+        "expand_zip": {
+            "type": "boolean"
+        },
+        "ftp_conn_id": {
+            "type": "string"
+        },
+        "ftp_folder": {
+            "type": "string"
+        },
+        "lakeneuron_ingestion_config_key": {
+            "type": "string"
+        },
+        "poke_interval_in_seconds": {
+            "type": "number"
+        },
+        "s3_folder": {
+            "type": "string"
+        },
+        "s3_overwrite_file": {
+            "type": "boolean"
+        },
+        "s3_add_file_datetime_prefix": {
+            "type": "boolean"
+        },
+        "schedule": {
+            "oneOf": [
+                {"type": "string"},
+                {"type": "null"}
+            ],
+        },
+        "snowflake_ingester_conn_id": {
+            "type": "string"
+        },
+        "snowflake_transformer_conn_id": {
+            "type": "string"
+        },
+        "snowflake_load_command": {
+            "type": "string",
+            "description": "If specified, override the SQL to copy data into Snowflake"
+        },
+        "snowflake_persist_batch_stats_command": {
+            "oneOf": [
+                {"type": "string"},
+                {"type": "null"}
+            ],
+            "description": "If specified, override the SQL to persist batch stats"
+        },
+        "snowflake_schema": {
+            "type": "string"
+        },
+        "timeout_in_seconds": {
+            "type": "number"
+        },
+        "zip_password": {
+            "type": "string"
+        }    
+    },
+    "required": ["ftp_conn_id", "ftp_folder", "s3_folder"],
+}
+
+DEFAULT_CONFIG: Dict = {
+    "source_name": "{{source_name}}",
+    "feed_name": "{{feed_name}}",
+    "expand_zip": {{expand_zip or 'True'}},
+    "ftp_conn_id": "{{ftp_conn_id or 'sftp_default'}}",
+    "ftp_folder": "{{ftp_folder or '/'}}",
+    "poke_interval_in_seconds": timedelta(days=1).total_seconds(),
+    "timeout_in_seconds": timedelta(days=30).total_seconds(),
+    "s3_folder": "{{s3_folder}}",
+    "s3_overwrite_file": {{s3_overwrite_file or 'False'}},
+    "s3_add_file_datetime_prefix": {{s3_add_file_datetime_prefix or 'False'}},
+    "snowflake_create_table_command": """{{snowflake_create_table_command}}""",
+    "snowflake_load_command": """{{snowflake_load_command}}""",
+    "snowflake_last_batch_stats_view": {{'"{}"'.format(snowflake_last_batch_stats_view) if snowflake_last_batch_stats_view else None}},
+    "snowflake_persist_batch_stats_command": {{'"{}"'.format(snowflake_persist_batch_stats_command) if snowflake_persist_batch_stats_command else None}},
+    "snowflake_schema": "{{snowflake_schema}}",
+    "schedule": {{ '"{}"'.format(schedule) if schedule else None}},
+}
+
+config: Dict = get_config_from_variable(DAG_ID, CONFIG_JSON_SCHEMA, DEFAULT_CONFIG)
+state: Dict = Variable.get(STATE_VARIABLE_KEY, default_var={}, deserialize_json=True)
+lakeneuron_ingestion_config: Dict = get_lakeneuron_ingestion_config(config.get("lakeneuron_ingestion_config_key"))
+cluster_config: Dict = lakeneuron_ingestion_config["cluster_config"]
+ftp_connection: Connection = Connection.get_connection_from_secrets(config["ftp_conn_id"])
+
+args = {
+    "owner": "rhetorik",
+    "provide_context": True,
+    "schema": config["snowflake_schema"],
+    "ms_teams_conn_id": lakeneuron_ingestion_config.get("ms_teams_conn_id", "lakeneuron_ops_channel"),
+    "on_failure_callback": on_failure,
+}
+
+def _set_last_checked_time(**context):
+    transfer_to_s3_task_instance: TaskInstance = context["dag_run"].get_task_instance(TRANSFER_TO_S3_TASK_ID)
+    state[STATE_LAST_CHECKED_TIME_KEY] = transfer_to_s3_task_instance.start_date.isoformat()
+    Variable.set(STATE_VARIABLE_KEY, state, serialize_json=True)
+
+def _get_transfer_command() -> List[str]:
+    ftp_mode = "normal" if ftp_connection.conn_type == "ftp" else ftp_connection.conn_type
+    transfer_ftp_command = [
+        "python3",
+        "-m",
+        "rhetorik.scripts.transfer_to_s3",
+        "from-ftp",
+        "--ftp-username",
+        ftp_connection.login,
+        "--ftp-password",
+        ftp_connection.password,
+        "--ftp-mode",
+        ftp_mode,
+        "--ftp-host",
+        ftp_connection.host,
+        "--ftp-folder",
+        config["ftp_folder"],
+        "--s3-bucket-name",
+        lakeneuron_ingestion_config["s3_bucket_name"],
+        "--s3-prefix",
+        config["s3_folder"]
+    ]
+
+    if lakeneuron_ingestion_config.get("s3_compress_file"):
+        transfer_ftp_command.append("--s3-compress-file")
+    
+    if config.get("expand_zip"):
+        transfer_ftp_command.append("--expand-zip")
+    
+    if config.get("s3_overwrite_file"):
+        transfer_ftp_command.append("--s3-overwrite-file")
+    
+    if config.get("s3_add_file_datetime_prefix"):
+        transfer_ftp_command.append("--s3-add-file-datetime-prefix")
+    
+    if config.get("zip_password"):
+        transfer_ftp_command.extend(["--zip-password", config["zip_password"]])
+    
+    if state.get(STATE_LAST_CHECKED_TIME_KEY):
+        transfer_ftp_command.extend(
+            [
+                "--ftp-download-from-date",
+                state[STATE_LAST_CHECKED_TIME_KEY]
+            ]
+        )
+    
+    return transfer_ftp_command
+
+def _check_new_files() -> BaseSensorOperator:
+    last_checked_time_str: Optional[str] = state.get(STATE_LAST_CHECKED_TIME_KEY)
+    last_checked_time: Optional[datetime] = datetime.fromisoformat(last_checked_time_str) if last_checked_time_str is not None else None
+    task_id = "check_new_files"
+    if ftp_connection.conn_type == 'ftp':
+        return RhetorikFTPSensor(
+            task_id=task_id,
+            ftp_conn_id=config["ftp_conn_id"],
+            path=config["ftp_folder"],
+            poke_interval=config["poke_interval_in_seconds"],
+            timeout=config.get("timeout_in_seconds"),
+            mode='reschedule',
+            newer_than=last_checked_time,
+        )
+    else:
+        return RhetorikSFTPSensor(
+            task_id=task_id,
+            sftp_conn_id=config["ftp_conn_id"],
+            path=config["ftp_folder"],
+            poke_interval=config["poke_interval_in_seconds"],
+            timeout=config.get("timeout_in_seconds"),
+            mode='reschedule',
+            newer_than=last_checked_time,
+        )
+
+
+with DAG(
+    dag_id=DAG_ID,
+    schedule=config.get("schedule"),
+    default_args=args,
+    start_date=today('UTC').add(days=-1),
+    max_active_runs=1,
+    catchup=False,
+    tags={{tags}},
+) as dag:
+
+    check_new_files = _check_new_files()
+
+    transfer_to_s3 = EcsRunTaskOperator(
+        task_id=TRANSFER_TO_S3_TASK_ID,
+        cluster=cluster_config["cluster"],
+        task_definition=cluster_config["task_definition"],
+        network_configuration=cluster_config["network_configuration"],
+        launch_type="FARGATE",
+        aws_conn_id=config.get("aws_conn_id"),
+        awslogs_stream_prefix=DAG_ID,
+        overrides={
+            "containerOverrides": [
+                {
+                    "name": cluster_config["container_name"],
+                    "command": _get_transfer_command(),
+                    "environment": cluster_config.get("environment"),
+                }
+            ]
+        },
+        tags={
+            "Project": "LakeNeuron Ingestion",
+            "DagId": DAG_ID
+        }
+    )
+
+    update_last_checked_time = PythonOperator(
+        task_id="update_last_checked_time",
+        provide_context=True,
+        python_callable=_set_last_checked_time
+    )
+    
+    check_new_files >> transfer_to_s3 >> update_last_checked_time >> load_to_snowflake(config)

@@ -1,0 +1,21 @@
+---
+production:
+  environment_name: Production
+  dbt_environment_id: 218058
+  database_name: rhetorikdb
+  datalake_name: rhetorik_datalake
+  target_name: "%target_name%"
+
+qa:
+  environment_name: QA
+  dbt_environment_id: 81883
+  database_name: rhetorikdb_qa
+  datalake_name: rhetorik_datalake_qa
+  target_name: "%target_name%"
+
+yann_dbt:
+  environment_name: Yannenv
+  dbt_environment_id: 161621
+  database_name: rhetorikdb_dev
+  datalake_name: rhetorik_datalake_dev
+  target_name: "default"

@@ -1,0 +1,5 @@
+services:
+  scheduler:
+    volumes:
+      - ${DATALAKE_PROJECT_PATH}/dbt:/usr/local/airflow/dbt/lakeneuron
+      - ./profiles.yml:/home/astro/.dbt/profiles.yml

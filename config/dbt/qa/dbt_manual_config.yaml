@@ -1,0 +1,7 @@
+models:
+  - name: "age_code"
+macros:
+ - name: insert_processed_sources_into_assembler_pit
+   args:
+      assembler_pit: rhetorikdb_qa.leadneuron.ln_company_pit
+      processed_sources: [rhetorikdb_qa.sources.int_sources_all_company__processed]

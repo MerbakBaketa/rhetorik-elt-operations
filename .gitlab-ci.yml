@@ -1,0 +1,169 @@
+stages:
+  - setup
+  - test
+  - deploy
+  - deploy_airflow
+  - configure
+  - tag
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+
+
+cache:
+  paths:
+    - .cache/pip/
+
+# Base image
+image: python:3.11
+
+.install_dependencies: &install_dependencies
+  - apt-get update && apt-get install -y bc gettext-base curl python3-venv docker.io
+  - python3 -m venv .venv
+  - source .venv/bin/activate
+  - pip3 install --upgrade pip
+  - pip3 install -r requirements_dev.txt
+  - pip3 install -r src/airflow/requirements.txt
+  - curl -sSL install.astronomer.io | bash -s
+
+# Reusable job templates
+.environment_setup_template:
+  stage: deploy
+  tags:
+    - fusion
+  before_script:
+    - *install_dependencies
+    - source .venv/bin/activate
+    - make format
+    - make ci-check
+    - make test
+  script:
+    - echo "export DBT_ENV_NAME=$ENV_NAME" >> .envs
+    - echo "export DAG_CONFIG_FOLDER=$ENV_NAME" >> .envs
+    - echo "export DBT_TOKEN=$DBT_TOKEN" >> .envs
+    - echo "export ASTRO_API_TOKEN=$ASTRO_API_TOKEN" >> .envs
+    - echo "export ASTRO_DEPLOYMENT_ID=$ASTRO_DEPLOYMENT_ID" >> .envs
+    - echo "export ENV_NAME=$ENV_NAME" >> .envs
+    - echo "export DB_CI_USER=$DB_CI_USER" >> .envs
+    - echo "export SCHEMA_NAME=$SCHEMA_NAME" >> .envs
+    - echo "export SNOWFLAKE_PRIVATE_KEY=\"$SNOWFLAKE_PRIVATE_KEY\"" >> .envs
+    - echo "export DB_CI_DBNAME=$DB_CI_DBNAME" >> .envs
+    - echo "export DBT_DATA_INGESTER_ROLE=$DBT_DATA_INGESTER_ROLE" >> .envs
+    - echo "export DBT_DATA_PUBLISHER_ROLE=$DBT_DATA_PUBLISHER_ROLE" >> .envs
+    - echo "export DB_CI_ROLE=$DB_CI_ROLE" >> .envs
+  artifacts:
+    paths:
+      - .envs
+    expire_in: 1 hour
+
+.deploy_airflow_template:
+  stage: deploy_airflow
+  tags:
+    - fusion
+  variables:
+    DOCKER_HOST: unix:///var/run/docker.sock
+    DOCKER_DRIVER: overlay2
+  before_script:
+    - test -S /var/run/docker.sock || (echo "Docker socket not mounted. Check GitLab Runner config.toml volumes." && exit 1)
+  script:
+    - echo "=== Debug .envs file ==="
+    - cat .envs
+    - echo "=== Sourcing .envs ==="
+    - source .envs
+    - echo "ENV_NAME is now:$ENV_NAME"
+    - *install_dependencies
+    - source .venv/bin/activate
+    - pip3 install pyyaml
+    - make deploy-env ENV=$ENV_NAME
+    - make deploy-variables ENV=$ENV_NAME
+    - make deploy-connections ENV=$ENV_NAME
+    - make generate-dags
+    - cd src/airflow
+    - astro deploy $ASTRO_DEPLOYMENT_ID -f
+
+# Jobs
+
+# Format, lint and test pipeline
+format_lint_test:
+  stage: test
+  tags:
+    - fusion
+  script:
+    - *install_dependencies
+    - source .venv/bin/activate
+    - make format
+    - make ci-check
+    - python3 -m airflow db init
+    - make test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+# Auto-deploy to development on master
+prepare_env_dev:
+  extends: .environment_setup_template
+  environment:
+    name: development
+  variables:
+    ENV_NAME: dev
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_TAG
+      when: manual
+    - if: $DEPLOY_TO_DEV == "true"
+      when: manual
+
+deploy_airflow_dev:
+  extends: .deploy_airflow_template
+  variables:
+    ENV_NAME: dev
+  needs:
+    - job: prepare_env_dev
+      optional: true
+  rules:
+    - if: $CI_COMMIT_BRANCH == "master"
+    - if: $CI_COMMIT_TAG
+      when: manual
+    - if: $DEPLOY_TO_DEV == "true"
+      when: manual
+
+# Manual deployment - QA
+prepare_env_qa:
+  extends: .environment_setup_template
+  environment:
+    name: qa
+  variables:
+    ENV_NAME: qa
+  when: manual
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $DEPLOY_TO_QA == "true"
+
+deploy_airflow_qa:
+  extends: .deploy_airflow_template
+  needs:
+    - job: prepare_env_qa
+      artifacts: true
+  when: manual
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $DEPLOY_TO_QA == "true"
+
+# Manual deployment - Production
+prepare_env_production:
+  extends: .environment_setup_template
+  environment:
+    name: production
+  variables:
+    ENV_NAME: prod
+  when: manual
+  rules:
+    - if: $CI_COMMIT_TAG
+
+deploy_airflow_production:
+  extends: .deploy_airflow_template
+  needs:
+    - job: prepare_env_production
+      artifacts: true
+  when: manual
+  rules:
+    - if: $CI_COMMIT_TAG

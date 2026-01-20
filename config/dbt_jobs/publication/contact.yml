@@ -1,0 +1,21 @@
+---
+jobs:
+  - name: backup_current_contact_published
+    description: This dbt job is used to backup current contact published
+    execution_steps:
+      - command: runop
+        object: do_table_backup
+        args:
+          backup_table: "%database_name%.leadneuron.ln_contact_latest__published"
+          source_table: "%database_name%.leadneuron.ln_contact__published"
+    timeout: 5 minutes
+
+  - name: clone_temp_contacts_to_published
+    description: This dbt job is used to clone temporary contact pre-published to contact published
+    execution_steps:
+      - command: runop
+        object: do_table_clone
+        args:
+          clone_table: "%database_name%.leadneuron.ln_contact__published"
+          source_table: "%database_name%.leadneuron.ln_contact__pre_published"
+    timeout: 1 hours

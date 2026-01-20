@@ -1,0 +1,50 @@
+---
+jobs:
+  - name: rampedup_fill_corpo_pit
+    description: 'Fills the PIT table for RampedUp with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: company_data
+          pit_table: "%database_name%.rampedup.rampedup_corpo_pit"
+          source_table: "%database_name%.rampedup.stg_rampedup_latest_companies"
+    timeout: 30 minutes
+
+  - name: rampedup_corpo_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: run
+        select:
+          - +tag:rampedup_corpo_dc_microservices_input
+    timeout: 10 minutes
+
+  - name: rampedup_process_corpo
+    description: 'Generates the processed entity'
+    execution_steps:
+      - command: build
+        select:
+          - tag:rampedup_corpo_pit_processed_step
+      - command: build
+        select:
+          - int_rampedup_corpo_pit__processed+
+    timeout: 4 hours
+
+  - name: rampedup_corpo_merge_processed
+    description: 'Finishes the processing and merges the processing result to all-time processed table'
+    execution_steps:
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.rampedup.rampedup_company_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.rampedup.rampedup_company__processed"
+          pit_rejected_view: "%database_name%.rampedup.stg_rampedup_corpo_pit__rejected"
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.rampedup.rampedup_office_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.rampedup.rampedup_office__processed"
+          pit_rejected_view: "%database_name%.rampedup.stg_rampedup_corpo_pit__rejected"
+    timeout: 30 minutes

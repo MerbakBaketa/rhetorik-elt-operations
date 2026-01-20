@@ -1,0 +1,260 @@
+import json
+import logging
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from airflow.models.dag import DAG
+from airflow.models.taskinstance import TaskInstance
+from airflow.operators.dummy import DummyOperator
+from airflow.operators.python import BranchPythonOperator
+from rhetorik.helpers.autoscale_elasticsearch_domain_helper import (
+    ElasticsearchDomain,
+    ScaleDirection,
+    TaskIds,
+)
+from rhetorik.helpers.config_helper import get_config_from_variable
+from rhetorik.sensors.cluster_config_change_in_progress_sensor import (
+    WaitingOnClusterConfigChange,
+)
+
+DAG_ID = "{{dag_id}}"
+
+CONFIG_JSON_SCHEMA: Dict = {
+    "type": "object",
+    "properties": {
+        "domain_name": {"type": "string", "description": "OpenSearch domain name"},
+        "region_name": {"type": "string", "description": "OpenSearch cluster region"},
+        "metric_max_value": {
+            "type": "number",
+            "description": "If the chosen metric goes below this value, elasticsearch cluster will be autoscaled up",
+        },
+        "metric_min_value": {
+            "type": "number",
+            "description": "If the chosen metric goes above this value, elasticsearch cluster will be autoscaled down",
+        },
+        "smallest_target_instance_type": {
+            "type": "string",
+            "description": "Elasticsearch cluster cannot be scaled to an instance smaller than this one",
+        },
+        "largest_target_instance_type": {
+            "type": "string",
+            "description": "Elasticsearch cluster cannot be scaled to an instance larger than this one",
+        },
+        "metric_name": {
+            "type": "string",
+            "description": "metric that will be calculated (see ```aws cloudwatch list-metrics --namespace AWS/EC2``` for available metrics)",
+        },
+        "period_in_sec": {
+            "type": "integer",
+            "description": "period over which metrics of domain will be calculated",
+            "exclusiveMinimum": 0,
+        },
+        "statistic_to_observe": {
+            "enum": ["Average", "Maximum", "Minimum", "Sum"],
+            "description": "OpenSearch cluster statistic to observe",
+        },
+        "ms_teams_conn_id": {
+            "type": "string",
+            "description": "Teams channel that will receive success/fail notifications",
+        },
+    },
+    "required": ["domain_name", "region_name"],
+}
+
+DEFAULT_CONFIG: Dict = {
+    "domain_name": "rhetorik-platform-all",
+    "region_name": "eu-west-1",
+    "metric_max_value": 80.0,
+    "metric_min_value": 10.0,
+    "metric_name": "CPUUtilization",
+    "period_in_sec": 300,
+    "statistic_to_observe": "Average",
+    "ms_teams_conn_id": "lakeneuron_ops_channel",
+}
+
+config: Dict = get_config_from_variable(DAG_ID, CONFIG_JSON_SCHEMA, DEFAULT_CONFIG)
+
+METRIC_MAX_VALUE: float = config.get("metric_max_value", 80.0)
+METRIC_MIN_VALUE: float = config.get("metric_min_value", 10.0)
+SMALLEST_TARGET_INSTANCE_TYPE: Optional[str] = config.get(
+    "smallest_target_instance_type"
+)
+LARGEST_TARGET_INSTANCE_TYPE: Optional[str] = config.get("largest_target_instance_type")
+
+DOMAIN_TO_SCALE = ElasticsearchDomain(
+    config["domain_name"],
+    config["region_name"],
+    config["statistic_to_observe"],
+    config["metric_name"],
+    config["period_in_sec"],
+)
+
+args: dict = {
+    "owner": "rhetorik",
+    "retries": 1,
+    "ms_teams_conn_id": config.get("ms_teams_conn_id"),
+}
+
+
+def _check_elasticsearch_status() -> str:
+    status: Optional[str] = None
+    try:
+        status = DOMAIN_TO_SCALE.get_domain_status().get("status")
+    except ValueError as e:
+        logging.exception(e)
+
+    return (
+        TaskIds.DO_NOT_UPDATE.value
+        if status != "COMPLETED"
+        else TaskIds.GET_CPU_STATS.value
+    )
+
+
+def _get_cpu_stats_over_last_period(task_instance: TaskInstance) -> str:
+    try:
+        datapoints: List[Any] = DOMAIN_TO_SCALE.get_domain_metric_stats()
+        cpu_metric_stat: Optional[float] = datapoints[0].get(
+            DOMAIN_TO_SCALE.stat_to_observe.capitalize()
+        )
+
+        if cpu_metric_stat is not None:
+            logging.info(
+                f"{DOMAIN_TO_SCALE.stat_to_observe} cpu usage during period: {cpu_metric_stat}"
+            )
+
+            if cpu_metric_stat >= METRIC_MAX_VALUE:
+                task_instance.xcom_push(
+                    key=ScaleDirection.SCALE_DIRECTION.value,
+                    value=ScaleDirection.INCREASE.value,
+                )
+                return TaskIds.UPDATE_CLUSTER.value
+            if cpu_metric_stat <= METRIC_MIN_VALUE:
+                task_instance.xcom_push(
+                    key=ScaleDirection.SCALE_DIRECTION.value,
+                    value=ScaleDirection.DECREASE.value,
+                )
+                return TaskIds.UPDATE_CLUSTER.value
+
+    except Exception as e:
+        logging.exception(e)
+    return TaskIds.DO_NOT_UPDATE.value
+
+
+def _update_cluster_capacity(task_instance: TaskInstance) -> Optional[str]:
+    try:
+        instance_types_by_category: Optional[
+            List[str]
+        ] = DOMAIN_TO_SCALE.get_domain_instance_types_by_category()
+        if instance_types_by_category is None:
+            return TaskIds.DO_NOT_UPDATE.value
+
+        current_instance_type: str = DOMAIN_TO_SCALE.get_domain_current_instance_type()
+        indices: Dict[str, int] = {
+            "current_index": instance_types_by_category.index(current_instance_type),
+            "smallest_target_index": instance_types_by_category.index(
+                SMALLEST_TARGET_INSTANCE_TYPE
+            )
+            if SMALLEST_TARGET_INSTANCE_TYPE is not None
+            else 0,
+            "largest_target_index": instance_types_by_category.index(
+                LARGEST_TARGET_INSTANCE_TYPE
+            )
+            if LARGEST_TARGET_INSTANCE_TYPE is not None
+            else len(instance_types_by_category) - 1,
+        }
+
+        new_instance_type: Optional[str] = None
+        scale_direction: str = task_instance.xcom_pull(
+            key=ScaleDirection.SCALE_DIRECTION.value
+        )
+
+        if scale_direction == ScaleDirection.INCREASE.value:
+            new_instance_type = (
+                instance_types_by_category[indices["current_index"] + 1]
+                if indices["current_index"] < indices["largest_target_index"]
+                else None
+            )
+        if scale_direction == ScaleDirection.DECREASE.value:
+            new_instance_type = (
+                instance_types_by_category[indices["current_index"] - 1]
+                if indices["current_index"] > indices["smallest_target_index"]
+                else None
+            )
+
+        if new_instance_type is not None:
+            logging.info(
+                f"Cluster instance capcity will be {scale_direction}d to instance from {current_instance_type} to {new_instance_type}"
+            )
+
+            change_id: str = DOMAIN_TO_SCALE.update_domain(
+                {"InstanceType": new_instance_type}
+            )
+            task_instance.xcom_push(
+                key="cluster_change_config",
+                value=json.dumps(
+                    {
+                        "change_id": change_id,
+                        "prev_instance_type": current_instance_type,
+                        "new_instance_type": new_instance_type,
+                        "start_time": f"{datetime.utcnow()}",
+                    }
+                ),
+            )
+            return TaskIds.CONFIG_CHANGE_IN_PROGRESS.value
+
+        logging.info(
+            f"Cluster {DOMAIN_TO_SCALE.domain_name} has reached it's max/min possible instance type. No changes will be made"
+        )
+    except ValueError as e:
+        logging.exception(
+            "The value given for smallest_target_instance_type or largest_target_instance_type problably does not exist in the list of available node instance types provided by AWS. See `aws es list-elasticsearch-instance-types --elasticsearch-version --domain-name` for available options"
+        )
+    return TaskIds.DO_NOT_UPDATE.value
+
+
+######################################################## DAG ########################################################
+
+with DAG(
+    DAG_ID,
+    start_date=datetime(2022, 5, 1),
+    default_args=args,
+    schedule="*/5 * * * *",
+    catchup=False,
+    max_active_runs=1,
+    tags={{tags}},
+) as dag:
+
+    check_elasticsearch_status = BranchPythonOperator(
+        task_id=TaskIds.CHECK_CLUSTER_STATUS.value,
+        python_callable=_check_elasticsearch_status,
+    )
+
+    get_cpu_stats_over_last_period = BranchPythonOperator(
+        task_id=TaskIds.GET_CPU_STATS.value,
+        python_callable=_get_cpu_stats_over_last_period,
+    )
+
+    update_cluster_capacity = BranchPythonOperator(
+        task_id=TaskIds.UPDATE_CLUSTER.value, python_callable=_update_cluster_capacity
+    )
+
+    cluster_config_change_in_progress = WaitingOnClusterConfigChange(
+        domain_to_scale=DOMAIN_TO_SCALE, task_id=TaskIds.CONFIG_CHANGE_IN_PROGRESS.value
+    )
+
+    do_not_update_cluster_at_this_time = DummyOperator(
+        task_id=TaskIds.DO_NOT_UPDATE.value, trigger_rule="none_failed"
+    )
+
+    check_elasticsearch_status >> do_not_update_cluster_at_this_time
+    (
+        check_elasticsearch_status
+        >> get_cpu_stats_over_last_period
+        >> update_cluster_capacity
+        >> [do_not_update_cluster_at_this_time, cluster_config_change_in_progress]
+    )
+    (
+        check_elasticsearch_status
+        >> get_cpu_stats_over_last_period
+        >> do_not_update_cluster_at_this_time
+    )

@@ -1,0 +1,175 @@
+sources:
+  company_mapping:
+    macros:
+      populate_company_mapping:
+        name: populate_company_mapping_enhancement_name_url
+        args:
+          company_mapping_relation: rhetorikdb_dev.{ENV}.int_sources_all_company_mapping_alias_id__enhanced
+    models:
+      process_company_mapping:
+        select:
+          - rhetorikdb_dev.{ENV}.int_sources_all_company_mapping_alias_id__processed
+          - rhetorikdb_dev.{ENV}.int_sources_all_company_mapping_alias_id__enhanced
+
+  corpo_allow_list:
+    macros:
+      insert_corpo_lists:
+        - name: insert_corpo_allow_list
+          entity: insert_corpo_allow_list
+          args: {}
+        - name: insert_contact_blocking_keys
+          entity: insert_contact_blocking_keys
+          args:
+            profile_contact_blocking_key: rhetorikdb_dev.{ENV}.int_ln_company_domain_outlier_blocking_keys_input
+
+  companies:
+    macros:
+      fill_pit:
+        name: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: leadneuron.ln_company_pit
+          processed_sources:
+            - rhetorikdb_dev.{ENV}.infobel_company_pit__processed
+            - rhetorikdb_dev.{ENV}.rampedup_company_pit__processed
+            - rhetorikdb_dev.{ENV}.g5k_company_pit__processed
+            - rhetorikdb_dev.{ENV}.rtkc_ai_company_pit__processed
+            - rhetorikdb_dev.{ENV}.rtkc_company_pit__processed
+      process_rep_ids:
+        - name: insert_rep_id_related_records_into_assembler_pit
+          entity: first_insert_rep_id_related_records_into_assembler_pit
+          args:
+            all_sources_processed: rhetorikdb_dev.{ENV}.int_sources_all_company__processed
+            assembler_pit_table: leadneuron.ln_company_pit
+            reference_rep_id: rhetorikdb_dev.{ENV}.ln_company_rep_id
+        - name: process_company_rep_ids
+          entity: rep_ids
+          args: {}
+        - name: insert_rep_id_related_records_into_assembler_pit
+          entity: second_insert_rep_id_related_records_into_assembler_pit
+          args:
+            all_sources_processed: rhetorikdb_dev.{ENV}.int_sources_all_company__processed
+            assembler_pit_table: leadneuron.ln_company_pit
+            reference_rep_id: rhetorikdb_dev.{ENV}.ln_company_rep_id
+      merge_assembled:
+        - name: merge_assembled_records
+          entity: merge_assembled_records_in_assembled
+          args:
+            all_time_assembled_table: ln_company__assembled_partner
+            pit_assembled_table: ln_company_pit__assembled_partner
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_assembled
+          args:
+            force: true
+            records_relation: leadneuron.ln_company__assembled_partner
+            rep_id_relation: rhetorikdb_dev.{ENV}.ln_company_rep_id
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_pre_published
+          args:
+            force: true
+            records_relation: rhetorikdb_dev.{ENV}.ln_company__pre_published_partner
+            rep_id_relation: rhetorikdb_dev.{ENV}.ln_company_rep_id
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_quarantined
+          args:
+            force: true
+            records_relation: rhetorikdb_dev.{ENV}.ln_company__quarantined_partner
+            rep_id_relation: rhetorikdb_dev.{ENV}.ln_company_rep_id
+        - name: update_ln_last_seen_date
+          entity: update_last_seen_date_in_assembled
+          args:
+            ln_assembled_relation: leadneuron.ln_company__assembled_partner
+            ln_last_seen_date_relation: rhetorikdb_dev.{ENV}.ln_company_last_seen_date__partner
+            update_path_expression: company_data:company_last_seen_date
+            message_assembled_expression: "Starting update company_last_seen_date in the company assembled"
+    models:
+      process_assemble:
+        select:
+          - int_ln_company_pit__selected_partner
+          - int_ln_company__assembled_partner
+          - ln_company_pit__assembled_partner
+          - ln_company_last_seen_date__partner
+      merge_assembled:
+        select:
+          - tag:orchestration-company-pre-published-partner
+
+  offices:
+    macros:
+      fill_pit:
+        name: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: leadneuron.ln_office_pit
+          processed_sources:
+            - rhetorikdb_dev.{ENV}.infobel_office_pit__processed
+            - rhetorikdb_dev.{ENV}.rampedup_office_pit__processed
+            - rhetorikdb_dev.{ENV}.g5k_office_pit__processed
+      process_rep_ids:
+        - name: insert_rep_id_related_records_into_assembler_pit
+          entity: first_insert_rep_id_related_records_into_assembler_pit
+          args:
+            all_sources_processed: rhetorikdb_dev.{ENV}.int_sources_all_office__processed
+            assembler_pit_table: leadneuron.ln_office_pit
+            reference_rep_id: rhetorikdb_dev.{ENV}.ln_office_rep_id
+        - name: process_office_rep_ids
+          entity: rep_ids
+          args: {}
+        - name: insert_rep_id_related_records_into_assembler_pit
+          entity: second_insert_rep_id_related_records_into_assembler_pit
+          args:
+            all_sources_processed: rhetorikdb_dev.{ENV}.int_sources_all_office__processed
+            assembler_pit_table: leadneuron.ln_office_pit
+            reference_rep_id: rhetorikdb_dev.{ENV}.ln_office_rep_id
+      merge_assembled:
+        - name: merge_assembled_records
+          entity: merge_assembled_records_in_assembled
+          args:
+            all_time_assembled_table: ln_office__assembled_partner
+            pit_assembled_table: ln_office_pit__assembled_partner
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_assembled
+          args:
+            force: true
+            records_relation: leadneuron.ln_office__assembled_partner
+            rep_id_relation: leadneuron.ln_office_rep_id
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_pre_published
+          args:
+            force: true
+            records_relation: rhetorikdb_dev.{ENV}.ln_office__pre_published_partner
+            rep_id_relation: rhetorikdb_dev.{ENV}.ln_office_rep_id
+        - name: remove_obsolete_assembled_records
+          entity: remove_obsolete_assembled_records_in_quarantined
+          args:
+            force: true
+            records_relation: rhetorikdb_dev.{ENV}.ln_office__quarantined_partner
+            rep_id_relation: rhetorikdb_dev.{ENV}.ln_office_rep_id
+        - name: update_ln_last_seen_date
+          entity: update_last_seen_date_in_assembled
+          args:
+            ln_assembled_relation: leadneuron.ln_office__assembled_partner
+            ln_last_seen_date_relation: rhetorikdb_dev.{ENV}.ln_office_last_seen_date__partner
+            update_path_expression: office_data:office_last_seen_date
+            message_assembled_expression: "Starting update office_last_seen_date in the office assembled"
+      update_office_count:
+        name: update_ln_counts_per_corpo_entity
+        entity: update_ln_counts_per_corpo_entity
+        args:
+          corpo_assembled_relation: leadneuron.ln_company__assembled_partner
+          corpo_published_relation: rhetorikdb_dev.{ENV}.ln_company__pre_published_partner
+          ln_counts_relation: rhetorikdb_dev.{ENV}.int_ln_office_counts_per_company_partner
+          id_expression: company_id
+          counts_expression: company_number_of_offices
+          update_path_expression: company_data:company_number_of_offices
+          to_deduplicate_expression: false
+          message_assembled_expression: "Starting update the number of offices in the company assembled"
+          message_published_expression: "Starting update the number of offices in the company pre published"
+    models:
+      process_assemble:
+        select:
+          - int_ln_office_pit__selected_partner
+          - int_ln_office__assembled_partner
+          - ln_office_pit__assembled_partner
+          - ln_office_last_seen_date__partner
+      merge_assembled:
+        select:
+          - tag:orchestration-office-pre-published-partner
+          - int_ln_office_counts_per_company_partner

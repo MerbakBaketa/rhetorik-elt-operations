@@ -1,0 +1,151 @@
+sources:
+  company_mapping:
+    macros:
+      populate_company_mapping:
+        name: populate_company_mapping_enhancement_name_url
+        args:
+          company_mapping_relation: sources.int_sources_all_profiles_company_mapping_alias_id__enhanced
+    models:
+      process_company_mapping:
+        select:
+          - tag:generate_mapping_alias_id_profile
+          
+  profiles_assembled:
+    macros:
+      fill_pit:
+        name: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: leadneuron.ln_profile_pit
+          processed_sources:
+            - adapt.adapt_profiles_pit__processed
+            - rampedup.rampedup_profile_pit__processed
+            - signalhire.signalhire_linkedin_profiles_pit__processed
+            - brightdata.brightdata_xing_profiles_pit__processed
+            - netfinder.netfinder_profile_pit__processed
+            - oscar.oscar_profile_pit__processed
+            - prog.prog_profile_pit__processed
+      remove_obsolete:
+        name: remove_obsolete_pcl_records
+      merge_to_wh:
+        name: merge_to_wh_microservices_mrrt
+        args:
+          mrrt_table_name: rhetorikdb.wh_microservices.pcl_mrrt
+          sources_data_table:
+            - leadneuron.int_ln_wh_microservices_pcl__processed
+      insert_rep_id_related:
+        name: insert_rep_id_related_records_into_assembler_pit
+        args:
+          all_sources_processed: rhetorikdb.sources.int_sources_all_profiles__processed
+          assembler_pit_table: rhetorikdb.leadneuron.ln_profile_pit
+          reference_rep_id: rhetorikdb.leadneuron.ln_profile_rep_id
+      process_profile_rep_ids:
+        name: process_profile_rep_ids
+      synchronize_email_validation:
+        name: synchronize_email_validation_status
+
+    models:
+      profile_to_company_wh:
+        select:
+          - int_ln_wh_microservices_pcl_archive_to_remove
+      ln_profile_assemble_partner:
+        select:
+          - int_ln_profile_pit__selected_partner
+          - int_ln_profile__assembled_partner
+          - int_ln_profile__raw_assembled_all_time_partner
+      post_assembled_profile_partner:
+        select:
+          - int_profile_linkage_resume__assembled
+          - int_profile_linkage_contact__assembled
+          - int_profile_experiences__merged
+          - ln_profile_pit__assembled_partner
+          - ln_profile_last_seen_date__partner
+      profile_emails_to_ping_run:
+        select:
+          - profile_emails_to_ping
+
+  ln_merge_assembled_profiles:
+    macros:
+      merge_profile:
+        name: merge_assembled_profiles
+        args:
+          assembled_table: rhetorikdb.leadneuron.ln_profile__assembled_partner
+          pit_assembled_table: rhetorikdb.leadneuron.ln_profile_pit__assembled_partner
+          source_field: assembly_sources
+      remove_obsolete_assembled:
+        name: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: rhetorikdb.leadneuron.ln_profile__assembled_partner
+          rep_id_relation: rhetorikdb.leadneuron.ln_profile_rep_id
+      remove_obsolete_pre_published:
+        name: remove_obsolete_assembled_records
+        args:
+          force: true
+          records_relation: rhetorikdb.leadneuron.ln_profile__pre_published_partner
+          rep_id_relation: rhetorikdb.leadneuron.ln_profile_rep_id
+      remove_notified_contact:
+        name: remove_notified_contact_from_quarantine
+        args:
+          assembled_relation: rhetorikdb.leadneuron.ln_profile__assembled_partner
+          quarantined_profile_relation: rhetorikdb.leadneuron.ln_profile__quarantined_partner
+          channel_expression: partner
+      track_failed_updates_assembled:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb.leadneuron.ln_profile__assembled_partner
+          unchanged_relation: rhetorikdb.leadneuron.ln_profile_last_seen_date__partner
+          key_type_expression: prof
+          id_expression: id
+          warehouse_expression: dbt_profile_leadneuron_partner_warehouse
+          message_expression: "starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb.leadneuron.tracker_temporary_table
+      track_failed_updates_published:
+        name: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: rhetorikdb.leadneuron.ln_profile__pre_published_partner
+          unchanged_relation: rhetorikdb.leadneuron.ln_profile_last_seen_date__partner
+          key_type_expression: prof
+          id_expression: id
+          warehouse_expression: dbt_profile_leadneuron_partner_warehouse
+          message_expression: "starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: rhetorikdb.leadneuron.tracker_temporary_table
+      remove_unnotified_contact:
+        name: remove_unnotified_contact_from_pre_published
+        args:
+          pre_published_relation: rhetorikdb.leadneuron.ln_profile__pre_published_partner
+          channel_expression: partner
+      remove_profile_force_quarantine:
+        name: remove_profile_force_quarantine
+    models:
+      run_compliance_and_quarantined:
+        select:
+          - compliance_email_notification
+          - compliance_profile_to_notify
+          - ln_profile__quarantined_partner
+      run_pre_published:
+        select:
+          - ln_profile__pre_published_partner
+      run_contact_from_profile:
+        select:
+          - int_contact_from_profile__flattened
+      run_contact_pre_published:
+        select:
+          - tag:orchestration-contact-pre-published
+      run_profile_count:
+        select:
+          - int_ln_profile_counts_per_company_partner
+          - int_ln_profile_counts_per_office_partner
+  
+  remove_non_compliant:
+    macros:
+      run_insert_non_compliant:
+        name: insert_non_compliant_contacts_into_suppression_list
+      run_remove_in_all_dataset:
+        name: remove_non_compliant_contacts_in_all_dataset
+    models:
+      run_model_compliance:
+        select:
+          - stg_rhetorik_all_time_gdpr_suppression
+          - stg_data_ops_all_time_email_opt_outs
+          - compliance_email_opt_outs
+          - compliance_profile_to_remove

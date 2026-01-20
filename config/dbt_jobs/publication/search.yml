@@ -1,0 +1,24 @@
+---
+jobs:
+  - name: build_search_dashboard_corpo
+    description: This job is used to refresh the search index tables used for corpo.
+    execution_steps:
+      - command: build
+        select:
+          - int_search_dashboard_companies__integrated
+    timeout: 2 hours
+
+  - name: build_search_dashboard_experiences
+    description: This job is used to refresh the search index tables used for experiences.
+    execution_steps:
+      - command: build
+        select:
+          - int_search_dashboard_experiences__integrated
+        timeout: 3 hours
+  - name: build_search_dashboard_view
+    description: This dbt job is used to build profile index partner
+    execution_steps:
+      - command: build
+        select:
+          - search_dashboard__index
+    timeout: 8 hours

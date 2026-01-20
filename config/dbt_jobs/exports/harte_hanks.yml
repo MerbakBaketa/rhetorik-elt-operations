@@ -1,0 +1,10 @@
+---
+jobs:
+  - name: hartehanks_export
+    description: 'Generates published tables company/office for Harte Hanks'
+    execution_steps:
+      - command: build
+        select:
+          - ln_office__published_partner_hartehanks
+          - ln_company__published_partner_hartehanks
+    timeout: 1 hours

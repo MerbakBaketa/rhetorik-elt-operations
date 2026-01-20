@@ -1,0 +1,54 @@
+version: 0.2
+env:
+  parameter-store:
+    rhetorik_build_ssh_key: "rhetorik_build_ssh_key"
+  shell: bash
+  secrets-manager:
+    DOCKERHUB_USERNAME: "datacliniq_docker:username"
+    DOCKERHUB_PASS: "datacliniq_docker:password"
+    
+phases:
+  pre_build:
+    commands:
+      - echo Logging in to Amazon ECR...
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+      - TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION)
+      - export AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID
+      - export AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY
+      - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+      - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+  install:
+    commands:
+      - echo $CODEBUILD_RESOLVED_SOURCE_VERSION
+      - mkdir -p ~/.ssh
+      - echo "$rhetorik_build_ssh_key" > ~/.ssh/id_rsa
+      - chmod 600 ~/.ssh/id_rsa
+      - ssh-keygen -F bitbucket.org || ssh-keyscan bitbucket.org >>~/.ssh/known_hosts
+      - eval $(ssh-agent)
+      - ssh-add ~/.ssh/id_rsa
+      - git config --global url."git@bitbucket.org:".insteadOf "https://bitbucket.com/"
+
+  build:
+    commands:
+      - echo "Building a Docker image.."
+      - DOCKER_BUILDKIT=1 docker build --build-arg AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID --build-arg AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY --ssh default=${SSH_AUTH_SOCK} -t $IMAGE_REPO_DATA_MANAGER:$TAG dockers/airflow-pipeline-data-manager 
+      - DOCKER_BUILDKIT=1 docker build --build-arg AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID --build-arg AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY --ssh default=${SSH_AUTH_SOCK} -t $IMAGE_REPO_PIPELINE_EXECUTOR:$TAG dockers/airflow-pipeline-pipeline-executor
+      - DOCKER_BUILDKIT=1 docker build --build-arg AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID --build-arg AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY --ssh default=${SSH_AUTH_SOCK} -t $IMAGE_REPO_DATASCIENCE_EXECUTOR:$TAG dockers/airflow-pipeline-datascience-executor
+      - docker tag $IMAGE_REPO_DATA_MANAGER:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATA_MANAGER:$TAG
+      - docker tag $IMAGE_REPO_DATA_MANAGER:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATA_MANAGER:latest
+      - docker tag $IMAGE_REPO_PIPELINE_EXECUTOR:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_PIPELINE_EXECUTOR:$TAG
+      - docker tag $IMAGE_REPO_PIPELINE_EXECUTOR:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_PIPELINE_EXECUTOR:latest
+      - docker tag $IMAGE_REPO_DATASCIENCE_EXECUTOR:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATASCIENCE_EXECUTOR:$TAG
+      - docker tag $IMAGE_REPO_DATASCIENCE_EXECUTOR:$TAG $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATASCIENCE_EXECUTOR:latest
+
+  post_build:
+    commands:
+      - echo Build completed on `date`
+      - echo Pushing the Docker image...
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATA_MANAGER:$TAG
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATA_MANAGER:latest
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_PIPELINE_EXECUTOR:$TAG
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_PIPELINE_EXECUTOR:latest
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATASCIENCE_EXECUTOR:$TAG
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPO_DATASCIENCE_EXECUTOR:latest
+

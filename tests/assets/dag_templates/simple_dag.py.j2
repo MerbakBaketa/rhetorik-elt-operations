@@ -1,0 +1,26 @@
+from airflow.models.dag import DAG
+from airflow.operators.bash import BashOperator
+from airflow.utils.dates import days_ago
+
+DAG_ID = "{{dag_id}}"
+
+args = {
+    "owner": "rhetorik",
+    "provide_context": True,
+}
+
+with DAG(
+    dag_id=DAG_ID,
+    schedule=None,
+    default_args=args,
+    start_date=days_ago(1),
+    catchup=False,
+    tags=['utils', 'manual'],
+    ) as dag:
+
+    task1 = BashOperator(
+        task_id="say_hello_world",
+        bash_command='{{bash_command}}'
+    )
+
+    task1

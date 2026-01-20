@@ -1,0 +1,97 @@
+from datetime import datetime, timedelta, timezone
+from typing import Dict
+
+from airflow.models.connection import Connection
+from airflow.models.dag import DAG
+from airflow.models.variable import Variable
+from airflow.operators.python import PythonOperator
+from pendulum import today
+from rhetorik.helpers.config_helper import (
+    get_config_from_variable,
+    get_lakeneuron_ingestion_config,
+)
+from rhetorik.operators.ms_teams_webhook_operator import on_failure
+from rhetorik.task_groups.ingestion import load_to_snowflake
+
+DAG_ID = "{{dag_id}}"
+
+STATE_VARIABLE_KEY = f"{DAG_ID}_state"
+
+STATE_LAST_CHECKED_TIME_KEY = "last_checked_time"
+
+CONFIG_JSON_SCHEMA: Dict = {
+    "type": "object",
+    "properties": {
+        "lakeneuron_ingestion_config_key": {
+            "type": "string"
+        },
+        "schedule": {
+            "oneOf": [
+                {"type": "string"},
+                {"type": "null"}
+            ],
+        },
+        "snowflake_ingester_conn_id": {
+            "type": "string"
+        },
+        "snowflake_transformer_conn_id": {
+            "type": "string"
+        },
+        "snowflake_load_command": {
+            "type": "string",
+            "description": "If specified, override the SQL to copy data into Snowflake"
+        },
+        "snowflake_persist_batch_stats_command": {
+            "oneOf": [
+                {"type": "string"},
+                {"type": "null"}
+            ],
+            "description": "If specified, override the SQL to persist batch stats"
+        },
+        "snowflake_schema": {
+            "type": "string"
+        },     
+    },
+}
+
+DEFAULT_CONFIG: Dict = {
+    "source_name": "{{source_name}}",
+    "feed_name": "{{feed_name}}",
+    "snowflake_create_table_command": """{{snowflake_create_table_command}}""",
+    "snowflake_load_command": """{{snowflake_load_command}}""",
+    "snowflake_last_batch_stats_view": {{'"{}"'.format(snowflake_last_batch_stats_view) if snowflake_last_batch_stats_view else None}},
+    "snowflake_persist_batch_stats_command": {{"{}".format(snowflake_persist_batch_stats_command) if snowflake_persist_batch_stats_command else "None"}},
+    "snowflake_schema": "{{snowflake_schema}}",
+    "schedule": {{ '"{}"'.format(schedule) if schedule else None}},
+}
+
+config: Dict = get_config_from_variable(DAG_ID, CONFIG_JSON_SCHEMA, DEFAULT_CONFIG)
+state: Dict = Variable.get(STATE_VARIABLE_KEY, default_var={}, deserialize_json=True)
+lakeneuron_ingestion_config: Dict = get_lakeneuron_ingestion_config(config.get("lakeneuron_ingestion_config_key"))
+
+args = {
+    "owner": "rhetorik",
+    "provide_context": True,
+    "on_failure_callback": on_failure,
+}
+
+def _set_last_checked_time():
+    state[STATE_LAST_CHECKED_TIME_KEY] = datetime.now(tz=timezone.utc).isoformat()
+    Variable.set(STATE_VARIABLE_KEY, state, serialize_json=True)
+
+with DAG(
+    dag_id=DAG_ID,
+    schedule=config.get("schedule"),
+    default_args=args,
+    start_date=today('UTC').add(days=-1),
+    max_active_runs=1,
+    catchup=False,
+    tags={{tags}},
+) as dag:
+
+    update_last_checked_time = PythonOperator(
+        task_id="update_last_checked_time",
+        python_callable=_set_last_checked_time
+    )
+    
+    update_last_checked_time >> load_to_snowflake(config)

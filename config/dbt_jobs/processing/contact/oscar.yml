@@ -1,0 +1,87 @@
+---
+jobs:
+  - name: oscar_fill_profiles_pit
+    description: Fills the pipeline input table of Oscar with selected records
+    execution_steps:
+      - command: runop
+        object: insert_new_oscar_contacts
+      - command: runop
+        object: start_feed_processing
+        args:
+          source_table: "%database_name%.oscar.stg_oscar_latest_contacts"
+          pit_table: oscar.oscar_profile_pit
+          data_column: '"*"'
+    timeout: 4 hours
+
+  - name: oscar_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: build
+        select:
+          - +tag:oscar_dc_microservices_input_step
+    timeout: 10 hours
+
+  - name: oscar_age_process
+    description: Generates the estimated age of profiles
+    execution_steps:
+      - command: build
+        select:
+          - int_oscar_profile_address__processed
+          - int_oscar_profile_skill_details__processed
+    timeout: 5 hours
+
+  - name: oscar_roc_jbt_merge_to_ds_schema
+    description: The DBT job responsible for merging raw job title into job-title-unique datascience table in oscar
+    execution_steps:
+      - command: build
+        select:
+          - int_oscar_wh_microservices_job_title_input
+      - command: runop
+        object: insert_to_ds_schema_job_title_unique
+        args:
+          sources_data_table:
+            - oscar.int_oscar_wh_microservices_job_title_input
+          ds_table_name: "%datalake_name%.datascience_schema.job_title_unique"
+    timeout: 6 hours
+
+  - name: oscar_process_profiles
+    description: This job processes Oscar profiles and completes the processing
+    execution_steps:
+      - command: build
+        select:
+          - tag:oscar_pit_processed_step
+      - command: build
+        select:
+          - oscar_profile_pit__processed+
+      - command: runop
+        object: complete_feed_processing
+        args:
+          source_processed_table: "%database_name%.oscar.oscar_profile__processed"
+          pit_processed_table: "%database_name%.oscar.oscar_profile_pit__processed"
+          raw_id_column: raw_id
+          pit_rejected_view: "%database_name%.oscar.stg_oscar_profile_pit__rejected"
+    timeout: 12 hours
+
+  - name: insert_oscar_social_rejected_links_to_reference_table
+    description: 'This job is used to insert social links rejected in the reference table'
+    execution_steps:
+      - command: runop
+        object: insert_rejected_social_links
+        args:
+          urls_logs_relation: oscar.int_oscar_profile_data_urls__processed
+          added_by_expression: '"Oscar, rejected social links"'
+    timeout: 2 hours
+
+  - name: operate_on_oscar_profile_all_time_table
+    description: 'This job dbt is used to operate on profiles from all time tables'
+    execution_steps:
+      - command: runop
+        object: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: "%database_name%.oscar.oscar_profile__processed"
+          unchanged_relation: "%database_name%.oscar.int_oscar_profile_last_seen_date__unchanged"
+          key_type_expression: oscr
+          warehouse_expression: DBT_PROFILE_OSCAR_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "%database_name%.oscar.tracker_temporary_table"
+    timeout: 10 hours

@@ -1,0 +1,14 @@
+lakeneuron:
+  target: $DBT_TARGET
+  outputs:
+    dev:
+      type: snowflake
+      account: fea19269.us-east-1
+      user: $SNOWFLAKE_LOGIN_NAME
+      private_key: "$SNOWFLAKE_PRIVATE_KEY_CONTENT"
+      role:
+      database: RHETORIKDB_DEV
+      schema: $SNOWFLAKE_SCHEMA_NAME
+      warehouse: DEV_COMPUTE_WH_XSMALL
+      threads: 8
+      keepalives_idle: 0

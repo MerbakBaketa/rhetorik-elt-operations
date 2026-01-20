@@ -1,0 +1,19 @@
+---
+jobs:
+  - name: ln_publish_neuron360_companies
+    description: 'Generates the companies files in S3'
+    execution_steps:
+      - command: runop
+        object: publish_neuron360_companies
+        args:
+          export_destination: workspace.sftp_output/neuron360-global
+    timeout: 24 hours
+
+  - name: ln_publish_neuron360_offices
+    description: 'Generates the offices files in S3'
+    execution_steps:
+      - command: runop
+        object: publish_neuron360_offices
+        args:
+          export_destination: workspace.sftp_output/neuron360-global
+    timeout: 24 hours

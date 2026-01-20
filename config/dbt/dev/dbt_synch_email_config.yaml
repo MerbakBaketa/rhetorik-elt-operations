@@ -1,0 +1,51 @@
+sources:
+  email_validation_config:
+    macros:
+      synchronize_email_validation:
+        name: synchronize_email_validation_status
+      backup_email_validation_mapped:
+        name: do_table_backup
+        args:
+          backup_table: data_integrity.email_validation_status_mapped
+          source_table: data_integrity.email_validation_status_mapped
+      drop_olded_email_validation_mapped:
+        name: drop_old_backup_objects_keep_latest
+        args:
+          database: rhetorikdb_dev.{ENV}
+          table_prefix: backup_email_validation_status_mapped
+          keep_last_n: 7
+      synchronize_adapt_dead_contacts:
+        name: synchronize_email_validation_status
+        args:
+          integrity_email_table: adapt.int_adapt_dead_contacts__processed
+          email_status_table: adapt.adapt_dead_contacts__processed
+      backup_adapt_dead_contacts:
+        name: do_table_backup
+        args:
+          backup_table: adapt.adapt_dead_contacts__processed
+          source_table: adapt.adapt_dead_contacts__processed
+      drop_olded_adapt_dead_contacts:
+        name: drop_old_backup_objects_keep_latest
+        args:
+          database: rhetorikdb_dev.{ENV}
+          table_prefix: backup_adapt_dead_contacts__processed
+          keep_last_n: 7
+          min_parts_model: 3
+    models:
+      all_table_selected_email_validation:
+        select:
+          - stg_data_ops_adhoc_email_ping__selected
+          - stg_data_ops_notification__selected
+          - stg_adapt_dead_contacts__selected
+          - stg_rhetorik_jaguar_contact_emails__selected
+          - stg_rhetorik_jaguar_invalid_contacts_emails__selected
+          - stg_rhetorik_jaguar_rejected_contacts__selected
+          - stg_oscar_email_suppression__selected
+          - stg_profound_email_testing_result__selected
+          - stg_rampedup_email_suppression__selected
+      profile_emails_to_ping_run:
+        select:
+          - profile_emails_to_ping
+      email_validation_status_run:
+        select:
+          - email_validation_status

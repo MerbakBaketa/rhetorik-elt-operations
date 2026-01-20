@@ -1,0 +1,30 @@
+---
+jobs:
+  - name: reprocess_profile_post_assembled
+    description: 'Re-execute the post-assembly on profiles'
+    execution_steps:
+      - command: runop
+        object: reprocess_profile_post_assembled
+        args:
+          assembled_data_expression: data
+          assembled_sources_expression: '"null"'
+          assembler_succeeded_expression: true
+          channel_type: partner
+          profile_assembled_relation: "%database_name%.leadneuron.ln_profile__assembled_partner"
+          rep_id_expression: raw_id
+
+    timeout: 24 hours
+
+  - name: reprocess_office_post_assembled
+    description: 'Re-execute the post-assembly on offices'
+    execution_steps:
+      - command: runop
+        object: reprocess_office_post_assembled
+        args:
+          assembled_data_expression: data
+          assembled_sources_expression: '"null"'
+          assembler_succeeded_expression: true
+          channel_type: partner
+          office_assembled_relation: "%database_name%.leadneuron.ln_office__assembled_partner"
+          rep_id_expression: id
+    timeout: 12 hours

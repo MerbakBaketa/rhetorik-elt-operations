@@ -1,0 +1,17 @@
+---
+jobs:
+  - name: Clear Old Models
+    description: ''
+    execution_steps:
+      - command: runop
+        object: drop_old_models
+    timeout: 10 minutes
+
+  - name: Clear Old Models Dry Run
+    description: ''
+    execution_steps:
+      - command: runop
+        object: drop_old_models
+        args:
+          dry_run: true
+    timeout: 10 minutes

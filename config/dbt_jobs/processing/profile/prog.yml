@@ -1,0 +1,62 @@
+---
+jobs:
+  - name: prog_fill_profile_pit
+    description: 'Fills the PIT table for Prog with records to be processed'
+    execution_steps:
+      - command: runop
+        object: start_feed_processing
+        args:
+          data_column: data
+          pit_table: "%database_name%.prog.prog_profile_pit"
+          source_table: "%datalake_name%.prog.prog_data"
+    timeout: 15 minutes
+
+  - name: prog_prepare_dc_microservices_input
+    description: 'Generates the input models to be used by subsequent microservices'
+    execution_steps:
+      - command: build
+        select:
+          - stg_prog_profile_pit__selected
+    timeout: 15 minutes
+
+  - name: process_prog_profiles
+    description: 'Generates the processed entity and merges to all-time processed table'
+    execution_steps:
+      - command: build
+        select:
+          - tag:prog_pit_processed_step
+      - command: build
+        select:
+          - prog_profile_pit__processed
+      - command: runop
+        object: complete_feed_processing
+        args:
+          pit_processed_table: "%database_name%.prog.prog_profile_pit__processed"
+          raw_id_column: raw_id
+          source_processed_table: "%database_name%.prog.prog_profile__processed"
+          pit_rejected_view: "%database_name%.prog.stg_prog_profile_pit__rejected"
+    timeout: 5 hours
+
+  - name: insert_prog_social_rejected_links_to_reference_table
+    description: 'This job is used to insert social links rejected in the reference table'
+    execution_steps:
+      - command: runop
+        object: insert_rejected_social_links
+        args:
+          urls_logs_relation: prog.int_prog_profile_data_urls__processed
+          added_by_expression: '"Prog, rejected social links"'
+    timeout: 2 hours
+
+  - name: operate_on_prog_profile_all_time_table
+    description: 'This job dbt is used to operate on profiles from all time tables'
+    execution_steps:
+      - command: runop
+        object: track_failed_updates_last_seen_date
+        args:
+          all_time_relation: "%database_name%.prog.prog_profile__processed"
+          unchanged_relation: "%database_name%.prog.int_prog_profile_last_seen_date__unchanged"
+          key_type_expression: prog
+          warehouse_expression: DBT_PROFILE_PROG_WAREHOUSE
+          message_expression: "Starting update the last seen date profile of profiles in all time tables"
+          temporary_table_expression: "%database_name%.prog.tracker_temporary_table"
+    timeout: 10 hours

@@ -1,0 +1,66 @@
+from datetime import timedelta
+from rhetorik.operators.ms_teams_webhook_operator import on_success
+from rhetorik.helpers.config_helper import (
+    get_lakeneuron_ingestion_config,
+    DEFAULT_LAKENEURON_INGESTION_CONFIG
+)
+from airflow.models.dag import DAG
+from pendulum import today
+from rhetorik.task_groups.leadneuron.process_indexation import IndexerTaskGroup
+
+DAG_ID = "{{dag_id}}"
+
+query = "{{query}}"
+
+default_config = DEFAULT_LAKENEURON_INGESTION_CONFIG
+
+# Get config details
+config = get_lakeneuron_ingestion_config(
+    lakeneuron_ingestion_config_key=DAG_ID, default_config=default_config
+)
+config["task_group_id"] = f"{DAG_ID}_group"
+config["batch_prefix"] = "{{table_prefix}}"
+config["action"] = "{{action}}" or "index"
+config["source"] = "file"
+config["failure_table_prefix"] = "{{table_prefix}}"
+config["s3_bucket_name"] = "{{s3_bucket}}"
+config["snowflake_query"] = config.get("snowflake_query") or query
+config["input_table_query"] = config.get("input_table_query") or query
+config["indexer_schema"] = "{{indexer_schema}}" or "leadneuron"
+config["openserarch_index_name"] = config.get("openserarch_index_name") or "{{opensearch_index}}"
+
+config["number_of_workers"] = "{{number_of_workers}}" or "8"
+
+config["number_of_threads"] = "{{number_of_threads}}" or "10"
+
+config["delay_in_seconds"] = "{{delay_in_seconds}}" or "10"
+
+config["batch_size"] = "{{batch_size}}" or "1000"
+
+config["indexed_docs"] = "{{indexed_column}}" or "DATA"
+
+config["id_field_name"] = "{{id_field_name}}" or "id"
+
+args = {
+    "owner": "airflow",
+    "provide_context": True,
+    "email_on_failure": True,
+    "email_on_retry": False,
+    "retries": 1,
+    "retry_delay": timedelta(minutes=10),
+    "ms_teams_conn_id": config.get("ms_teams_conn_id", "lakeneuron_ops_channel"),
+    "on_success_callback": on_success,
+    "aws_conn_id": config.get("aws_conn_id"),
+}
+
+with DAG(
+    dag_id=DAG_ID,
+    schedule=None,
+    start_date=today('UTC').add(days=-2),
+    default_args=args,
+    catchup=False,
+    max_active_runs=1,
+    tags=["rhetorik"],
+) as dag:
+
+    IndexerTaskGroup(config).get_task_group()

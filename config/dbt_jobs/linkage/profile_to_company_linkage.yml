@@ -1,0 +1,17 @@
+---
+jobs:
+  - name: profile_to_company_linkage
+    description: 'Links profiles experiences to corresponding company'
+    execution_steps:
+      - command: build
+        select:
+          - int_ln_wh_microservices_pcl_archive_to_remove
+      - command: runop
+        object: remove_obsolete_pcl_records
+      - command: runop
+        object: merge_to_wh_microservices_mrrt
+        args:
+          mrrt_table_name: "%database_name%.wh_microservices.pcl_mrrt"
+          sources_data_table:
+            - leadneuron.int_ln_wh_microservices_pcl__processed
+    timeout: 24 hours

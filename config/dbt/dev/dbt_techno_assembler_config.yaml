@@ -1,0 +1,31 @@
+sources:
+
+  detected_technologies:
+    macros:
+      fill_pit:
+        name: insert_processed_sources_into_assembler_pit
+        args:
+          assembler_pit: leadneuron.ln_detected_techno_pit
+          processed_sources:
+            - hg.hg_detected_techno_pit__processed
+            - rampedup.rampedup_detected_techno_pit__processed
+            - buyercaddy.buyercaddy_detected_techno_pit__processed
+      merge_assembled:
+        - name: merge_assembled_records
+          entity: merge_assembled_records_in_assembled
+          args:
+            all_time_assembled_table: leadneuron.ln_detected_techno__assembled_partner
+            pit_assembled_table: leadneuron.ln_detected_techno_pit__assembled_partner
+        - name: merge_assembled_records
+          entity: merge_assembled_records_hg_in_assembled
+          args:
+            all_time_assembled_table: leadneuron.ln_detected_techno__assembled_partner
+            pit_assembled_table: leadneuron.ln_detected_techno_hg_pit__assembled_partner
+    models:
+      process_assemble:
+        select:
+          - int_ln_detected_techno__assembled_partner+
+          - int_ln_detected_techno_hg__assembled_partner+
+      merge_assembled:
+        select:
+          - int_latest_detected_techno__assembled_by_domain_partner

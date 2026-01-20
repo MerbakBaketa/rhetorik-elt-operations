@@ -1,0 +1,13 @@
+{
+    "Parameters": {
+        "VPC": "vpc-0f391e82255613db5",
+        "SubnetA": "AWS::EC2::Subnet::Id",
+        "SubnetB": "subnet-0380cab3be486ff47",
+        "ClusterName": "DataCliniqCluster",
+        "BaseImageURI": "137537892000.dkr.ecr.us-east-1.amazonaws.com/datacliniq:base_image",
+        "DataManagerImageURI": "137537892000.dkr.ecr.us-east-1.amazonaws.com/datacliniq:push_pull",
+        "PipelineExecutorImageURI": "137537892000.dkr.ecr.us-east-1.amazonaws.com/datacliniq:executor",
+        "HealthCheckPath":"/healthcheck"
+        }
+}
+

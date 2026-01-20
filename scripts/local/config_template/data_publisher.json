@@ -1,0 +1,13 @@
+{
+    "conn_type": "snowflake",
+    "login": "$SNOWFLAKE_LOGIN_NAME",
+    "schema": "$SNOWFLAKE_SCHEMA_NAME",
+    "extra": {
+      "private_key_content": "$SNOWFLAKE_PRIVATE_KEY_CONTENT",
+      "account": "fea19269.us-east-1",
+      "warehouse": "DEV_COMPUTE_WH_SMALL",
+      "database": "RHETORIKDB_DEV",
+      "region": "us-east-1",
+      "role": "developer"
+    }
+}
